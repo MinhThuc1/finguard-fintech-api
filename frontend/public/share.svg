@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="#0c0a08"/>
+  <circle cx="970" cy="90" r="280" fill="#c9a45a" opacity=".13"/>
+  <path d="M156 124 224 154v46c0 42-28 68-68 83-40-15-68-41-68-83v-46l68-30Z" fill="#c9a45a"/>
+  <text x="88" y="380" fill="#fff" font-family="Arial, sans-serif" font-size="92" font-weight="600">FinGuard</text>
+  <text x="92" y="454" fill="#b4afa9" font-family="Arial, sans-serif" font-size="34">Fintech authentication with a protected VND wallet</text>
+</svg>
