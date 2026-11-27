@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum WalletStatus {
+  ACTIVE
+  FROZEN
+}
+
+enum PaymentStatus {
+  CREATED
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+  EXPIRED
+}
+
+enum WalletTransactionType {
+  TOP_UP
+  TRANSFER_IN
+  TRANSFER_OUT
+  REFUND
+  ADJUSTMENT
+}
+
+enum TransferStatus {
+  PENDING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id           String     @id @default(uuid())
+  email        String     @unique
+  passwordHash String
+  fullName     String
+  role         UserRole   @default(USER)
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  wallet   Wallet?
+  payments Payment[]
+}
+
+model Wallet {
+  id        String       @id @default(uuid())
+  userId    String       @unique
+  balance   BigInt       @default(0)
+  currency  String       @default("VND")
+  status    WalletStatus @default(ACTIVE)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  user                 User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions         WalletTransaction[]
+  payments             Payment[]
+  outgoingTransfers    Transfer[]          @relation("OutgoingTransfers")
+  incomingTransfers    Transfer[]          @relation("IncomingTransfers")
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+  userId          String
+  walletId        String
+  orderCode       String        @unique
+  idempotencyKey  String        @unique
+  amount          BigInt
+  currency        String        @default("VND")
+  status          PaymentStatus @default(CREATED)
+  provider        String        @default("SEPAY")
+  providerOrderId String?       @unique
+  vaNumber        String?
+  qrCodeUrl       String?
+  expiresAt       DateTime?
+  paidAt          DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
+}
+
+model WalletTransaction {
+  id            String                @id @default(uuid())
+  walletId      String
+  type          WalletTransactionType
+  amount        BigInt
+  balanceBefore BigInt
+  balanceAfter  BigInt
+  referenceType String
+  referenceId   String
+  description   String?
+  createdAt     DateTime              @default(now())
+
+  wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
+
+  @@unique([walletId, type, referenceType, referenceId])
+  @@index([walletId, createdAt])
+}
+
+model Transfer {
+  id               String         @id @default(uuid())
+  senderWalletId   String
+  receiverWalletId String
+  amount           BigInt
+  currency         String         @default("VND")
+  status           TransferStatus @default(PENDING)
+  idempotencyKey   String         @unique
+  failureReason    String?
+  createdAt        DateTime       @default(now())
+  completedAt      DateTime?
+
+  senderWallet   Wallet @relation("OutgoingTransfers", fields: [senderWalletId], references: [id], onDelete: Restrict)
+  receiverWallet Wallet @relation("IncomingTransfers", fields: [receiverWalletId], references: [id], onDelete: Restrict)
+
+  @@index([senderWalletId, createdAt])
+  @@index([receiverWalletId, createdAt])
+}
+
+model ProcessedWebhook {
+  id              String   @id @default(uuid())
+  provider        String
+  providerEventId String
+  payload         Json
+  processedAt     DateTime @default(now())
+
+  @@unique([provider, providerEventId])
+}

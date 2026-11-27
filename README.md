@@ -6,7 +6,7 @@ payment, transfer, SePay, and test-state support are isolated modules.
 
 ## Current milestone
 
-- NestJS 10 skeleton
+- NestJS 12 skeleton
 - Prisma/PostgreSQL data model
 - Swagger at `/api`
 - OpenAPI JSON at `/api-json`
