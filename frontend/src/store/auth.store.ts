@@ -5,9 +5,11 @@ import type { AuthUser } from '../types';
 interface AuthState {
   accessToken: string | null;
   user: AuthUser | null;
+  sessionExpired: boolean;
   setSession: (accessToken: string, user: AuthUser) => void;
   setUser: (user: AuthUser) => void;
-  clearSession: () => void;
+  clearSession: (expired?: boolean) => void;
+  acknowledgeSessionExpired: () => void;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -15,9 +17,12 @@ export const useAuthStore = create<AuthState>()(
     (set) => ({
       accessToken: null,
       user: null,
-      setSession: (accessToken, user) => set({ accessToken, user }),
+      sessionExpired: false,
+      setSession: (accessToken, user) => set({ accessToken, user, sessionExpired: false }),
       setUser: (user) => set({ user }),
-      clearSession: () => set({ accessToken: null, user: null }),
+      clearSession: (expired = false) =>
+        set({ accessToken: null, user: null, sessionExpired: expired }),
+      acknowledgeSessionExpired: () => set({ sessionExpired: false }),
     }),
     {
       name: 'finguard-auth',

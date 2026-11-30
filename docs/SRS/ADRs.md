@@ -109,3 +109,14 @@ These ADRs lock the product, domain, and architectural decisions that shape Phas
   1. **PIN Recovery**: Allow authenticated users to **Disable** or **Reset** their optional 6-digit PIN using their **current account password** (no current PIN required, clearing any PIN lockout), AND provide an audited **Admin Reset User PIN** action on `SCR-10`.
   2. **Admin Segregation of Duties**: Block Admins from performing **self-adjustment**, **self-freeze**, **self-suspend**, or **Admin-on-Admin** freeze/suspend/PIN-reset actions (`403 ADMIN_SELF_ACTION_FORBIDDEN` / `403 ADMIN_TARGET_FORBIDDEN`).
 - **Consequences**: Eliminates permanent user PIN lockout while strengthening RBAC and P2S privilege-escalation invariants.
+
+---
+
+## ADR-012: Dual Dark/Light Theme Toggle, React Router & Phased BE-Backed Frontend Delivery
+- **Status**: Accepted (Captured via `/grill-with-docs` 2026-11-30)
+- **Context**: `src/auth` (`POST /auth/register`, `POST /auth/login`, `GET /auth/me`) is live while `src/wallet`, `src/payments`, `src/transfers`, `src/security`, and `src/admin` remain in-progress. Meanwhile, users benefit from an accessible Light Mode option alongside FinGuard's default Obsidian Dark aesthetic without sacrificing WCAG contrast.
+- **Decision**:
+  1. **Dual Theme (Dark Default + Light Toggle)**: Retain **Obsidian Dark + Champagne Gold** (`#09090b` / `#131316` / `#dfb45f`) as the default theme and provide a persistent **Warm Alabaster Light** (`#f6f5f1` / `#ffffff` / `#171512` primary CTA + `#8f6414` burnished gold accents, `>= 5.0:1` WCAG AA+ contrast) toggle persisted via `localStorage` (`finguard-theme`) and applied through `[data-theme]` CSS tokens in `frontend/src/styles.css`.
+  2. **Client-Side Routing**: Adopt `react-router-dom` with `PublicOnlyGuard` (`/auth`, `/login`, `/register`) and `AuthGuard` (`/`, `/qr/receive`, `/security`) plus `?reason=session_expired` and validated internal `?returnUrl`.
+  3. **Phased BE-Backed Rollout**: Ship production React UI only for flows backed by live endpoints or client-side identity (`SCR-01` Auth, `SCR-02` Wallet Home balance/sync via `GET /auth/me`, `SCR-06` My Receive QR via `qrcode` + `user.wallet.id`, and `SCR-09` Identity/Theme/Sign Out). Clearly mark unbuilt BE capabilities (`Add Money`, `Send Money`, `Scan QR`, `Activity`, `PIN`, `Admin`) as `BE pending` so no broken 404 API calls occur while backend modules are developed.
+- **Consequences**: `frontend/` stays 100% live-API functional at every milestone while keeping full 10-screen design fidelity verified in `scrap/finguard-prototype.html`.
