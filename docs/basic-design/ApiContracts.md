@@ -88,6 +88,7 @@ Existing NestJS exceptions return `{ statusCode, message, error }`. For clean FE
 | :--- | :--- | :--- |
 | `400` | `VALIDATION_ERROR` | DTO `class-validator` failure (invalid email, non-integer VND, memo > 140 chars, extra fields) |
 | `400` | `SELF_TRANSFER_NOT_ALLOWED` | Sender attempted lookup or transfer to own wallet/email |
+| `400` | `PASSWORD_UNCHANGED` | `newPassword` matches `currentPassword` on `PATCH /auth/password` (`ADR-013`) |
 | `401` | `INVALID_CREDENTIALS` | Wrong email or password on login or PIN setup/reset/disable |
 | `401` | `SESSION_INVALID` | Missing/expired JWT or `User.status === SUSPENDED` |
 | `401` | `INVALID_TRANSACTION_PIN` | Incorrect 6-digit PIN (`details.remainingAttempts`) |
@@ -122,6 +123,7 @@ Existing NestJS exceptions return `{ statusCode, message, error }`. For clean FE
 | `POST /auth/register` | `[EXISTS-BE]` | Public | Atomically creates `User` (`USER`, `ACTIVE`) + `Wallet` (`0 VND`, `ACTIVE`) and returns JWT |
 | `POST /auth/login` | `[EXISTS-BE]` | Public | Authenticates `ACTIVE` user and returns JWT |
 | `GET /auth/me` | `[EXISTS-BE]` | `JwtAuthGuard` | Returns active user profile + wallet summary |
+| `PATCH /auth/password` | `[NEW-BE-PROPOSED]` | `JwtAuthGuard` | Changes authenticated user's password after verifying `currentPassword` (`ADR-013`) |
 
 - **`POST /auth/register`** → `201 Created` | `400` | `409 EMAIL_ALREADY_EXISTS`
   - Request: `{ "fullName": "Alex Nguyen", "email": "alex@example.com", "password": "FinGuard@2026" }`
@@ -155,6 +157,10 @@ Existing NestJS exceptions return `{ statusCode, message, error }`. For clean FE
     }
     ```
     > **State Sync Rule (`ADR-009`)**: `GET /auth/me` is used strictly for session boot & role verification. **`GET /wallet` is the single authoritative source** for live `wallet` state, `limits`, `security` (`hasTransactionPin`, `pinLockedUntil`), and `activePendingPayment`; FE syncs `useAuthStore.user.wallet` whenever `GET /wallet` or any wallet-mutating endpoint returns.
+- **`PATCH /auth/password`** (`[NEW-BE-PROPOSED]` — `ADR-013`) → `200 OK` | `400 VALIDATION_ERROR` / `PASSWORD_UNCHANGED` | `401 INVALID_CREDENTIALS` | `429 RATE_LIMIT_EXCEEDED`
+  - Request: `{ "currentPassword": "OldPassword@2026", "newPassword": "NewPassword@2026" }` (`newPassword` enforces identical `RegisterDto` 8–72 char complexity regex)
+  - Response (`200`): `{ "accessToken": "<fresh-jwt>", "tokenType": "Bearer", "passwordUpdatedAt": "2026-11-30T14:00:00.000Z" }`
+  - Backend replaces `passwordHash` (bcrypt 12 rounds) and issues a fresh 1h Bearer JWT so the active session continues uninterrupted.
 
 ---
 

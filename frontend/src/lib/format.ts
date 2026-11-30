@@ -59,6 +59,44 @@ export function buildReceiveQrPayload(
   return params.length ? `${base}&${params.join('&')}` : base;
 }
 
+/**
+ * Shareable web payment link (ADR-013) routed through AuthGuard + server recipient-lookup.
+ */
+export function buildWebPaymentLink(
+  walletId: string,
+  options?: { amount?: string; note?: string },
+): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
+  const params = new URLSearchParams({ walletId });
+  const cleanAmount = (options?.amount ?? '').replace(/\D/g, '');
+  if (cleanAmount && BigInt(cleanAmount) > 0n) {
+    params.set('amount', cleanAmount);
+  }
+  const cleanNote = (options?.note ?? '').trim();
+  if (cleanNote) {
+    params.set('note', cleanNote);
+  }
+  return `${origin}/transfer?${params.toString()}`;
+}
+
+/**
+ * Decodes JWT `exp` claim client-side to surface a proactive expiry warning (< 5 min, ADR-013).
+ */
+export function getJwtSecondsRemaining(token: string | null): number | null {
+  if (!token) return null;
+  try {
+    const parts = token.split('.');
+    if (parts.length < 2) return null;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payload = JSON.parse(window.atob(padded)) as { exp?: number };
+    if (typeof payload.exp !== 'number') return null;
+    return Math.floor(payload.exp - Date.now() / 1000);
+  } catch {
+    return null;
+  }
+}
+
 export const DEFAULT_VND_LIMITS = {
   topUpMin: 10_000n,
   topUpMax: 50_000_000n,

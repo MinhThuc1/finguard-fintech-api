@@ -14,8 +14,9 @@ import {
   Sun,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { formatVnd, getInitials } from '../lib/format';
+import { formatVnd, getInitials, getJwtSecondsRemaining } from '../lib/format';
 import { useAuthStore } from '../store/auth.store';
 import { useUiStore } from '../store/ui.store';
 import { FG_EASE, FG_SPRING } from './MotionPrimitives';
@@ -102,15 +103,33 @@ const ACTIVE_NAV_ITEMS = [
 
 export function AppShell() {
   const user = useAuthStore((s) => s.user);
+  const accessToken = useAuthStore((s) => s.accessToken);
   const clearSession = useAuthStore((s) => s.clearSession);
   const hideBalance = useUiStore((s) => s.hideBalance);
   const showToast = useUiStore((s) => s.showToast);
   const navigate = useNavigate();
   const location = useLocation();
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(() =>
+    getJwtSecondsRemaining(accessToken),
+  );
+
+  useEffect(() => {
+    const check = () => {
+      const rem = getJwtSecondsRemaining(accessToken);
+      setSecondsLeft(rem);
+      if (rem !== null && rem <= 0) {
+        clearSession(true);
+      }
+    };
+    check();
+    const timer = window.setInterval(check, 15_000);
+    return () => window.clearInterval(timer);
+  }, [accessToken, clearSession]);
 
   if (!user) return null;
 
   const isFrozen = user.wallet?.status === 'FROZEN';
+  const isExpiringSoon = secondsLeft !== null && secondsLeft > 0 && secondsLeft <= 300;
   const isAdmin = user.role === 'ADMIN';
   const initials = getInitials(user.fullName);
 
@@ -302,6 +321,43 @@ export function AppShell() {
 
       {/* Main Workspace */}
       <div className="flex min-w-0 flex-col pb-24 md:pb-12">
+        <AnimatePresence>
+          {isExpiringSoon && secondsLeft !== null && (
+            <motion.div
+              key="jwt-expiring"
+              initial={{ opacity: 0, y: -10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.24, ease: FG_EASE }}
+              className="mx-auto w-full max-w-[1080px] px-4 pt-4 md:px-7"
+            >
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warning-line bg-warning-soft px-4 py-3 text-xs leading-relaxed md:text-sm"
+                style={{ color: 'var(--warning-ink)' }}
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle size={17} className="mt-0.5 shrink-0 text-warning" />
+                  <span>
+                    <strong>Session expiring soon:</strong> Your 1-hour JWT expires in{' '}
+                    <span className="tabular-mono font-semibold">
+                      {Math.floor(secondsLeft / 60)}m {secondsLeft % 60}s
+                    </span>
+                    . Sign in again soon to avoid losing unsaved work.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="inline-flex min-h-9 items-center rounded-lg border border-warning-line bg-surface px-3 text-xs font-semibold whitespace-nowrap text-ink transition hover:bg-surface-2"
+                >
+                  Sign In Again
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         <AnimatePresence>
           {isFrozen && (
             <motion.div

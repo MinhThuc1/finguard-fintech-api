@@ -164,11 +164,32 @@ export function SecurityPage() {
           </section>
         </MotionItem>
 
-        {/* 4. Appearance with Sliding Spring Pill */}
+        {/* 4. Account Password Change (Pending BE · ADR-013) */}
+        <MotionItem>
+          <section className="fg-card flex flex-col gap-3 p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck size={16} className="text-accent" />
+                <h2 className="m-0 text-[15px] font-semibold text-ink">4. Account Password</h2>
+              </div>
+              <span className="tabular-mono rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[10px] font-medium text-muted uppercase">
+                Pending BE
+              </span>
+            </div>
+            <p className="m-0 text-xs leading-relaxed text-muted">
+              Authenticated password rotation (verifying current password via bcrypt and refreshing
+              your Bearer JWT per <code className="tabular-mono">ADR-013</code>) will unlock once{' '}
+              <code className="tabular-mono">PATCH /auth/password</code> is added to{' '}
+              <code className="tabular-mono">src/auth</code>.
+            </p>
+          </section>
+        </MotionItem>
+
+        {/* 5. Appearance with Sliding Spring Pill */}
         <MotionItem>
           <section className="fg-card flex flex-wrap items-center justify-between gap-4 p-6">
             <div>
-              <h2 className="m-0 text-[15px] font-semibold text-ink">4. Appearance</h2>
+              <h2 className="m-0 text-[15px] font-semibold text-ink">5. Appearance</h2>
               <p className="mt-1 mb-0 text-xs text-muted">
                 Switch between FinGuard Obsidian Dark (default) and Warm Alabaster Light.
               </p>
@@ -209,13 +230,13 @@ export function SecurityPage() {
           </section>
         </MotionItem>
 
-        {/* 5. Active Session & Sign Out */}
+        {/* 6. Active Session & Sign Out */}
         <MotionItem>
           <section className="fg-card flex flex-wrap items-center justify-between gap-4 p-6">
             <div className="flex items-start gap-3">
               <ShieldCheck size={18} className="mt-0.5 shrink-0 text-accent" />
               <div>
-                <h2 className="m-0 text-[15px] font-semibold text-ink">5. Session</h2>
+                <h2 className="m-0 text-[15px] font-semibold text-ink">6. Session</h2>
                 <p className="mt-1 mb-0 text-xs text-muted">
                   Protected by a 1-hour Bearer JWT session verified against active account status.
                 </p>

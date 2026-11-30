@@ -14,6 +14,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { BrandMark, ThemeToggleButton } from '../components/AppShell';
 import { FG_EASE, FG_SPRING } from '../components/MotionPrimitives';
 import BlurText from '../components/react-bits/BlurText';
+import ShinyText from '../components/react-bits/ShinyText';
 import SpotlightCard from '../components/react-bits/SpotlightCard';
 import { apiClient } from '../lib/api-client';
 import { getSafeReturnUrl } from '../lib/format';
@@ -182,7 +183,15 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
         <div className="my-auto max-w-[540px] py-10">
           <div className="tabular-mono mb-4 inline-flex items-center gap-2 text-xs tracking-[0.06em] text-accent uppercase">
             <span className="h-2 w-2 rounded-[2px] bg-accent" aria-hidden="true" />
-            <span>Personal VND Wallet</span>
+            <ShinyText
+              text="Personal VND Wallet"
+              trigger="view"
+              color={theme === 'dark' ? '#dfb45f' : '#8f6414'}
+              shineColor={theme === 'dark' ? '#fff4d4' : '#d9a43b'}
+              speed={1.8}
+              shineWidth={28}
+              glow={0}
+            />
           </div>
 
           <h1 className="m-0 mb-4 text-[clamp(32px,3.6vw,46px)] leading-[1.08] font-semibold tracking-[-0.03em] text-ink">

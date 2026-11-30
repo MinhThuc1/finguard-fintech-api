@@ -17,6 +17,9 @@ import { Link } from 'react-router-dom';
 import { ThemeToggleButton } from '../components/AppShell';
 import { FG_EASE, FG_SPRING, MotionItem, MotionPage } from '../components/MotionPrimitives';
 import CountUp from '../components/react-bits/CountUp';
+import GlareHover from '../components/react-bits/GlareHover';
+import Magnet from '../components/react-bits/Magnet';
+import ShinyText from '../components/react-bits/ShinyText';
 import SpotlightCard from '../components/react-bits/SpotlightCard';
 import { apiClient } from '../lib/api-client';
 import { DEFAULT_VND_LIMITS, formatVnd, formatVndNumber } from '../lib/format';
@@ -33,6 +36,16 @@ export function WalletHomePage() {
   const showToast = useUiStore((s) => s.showToast);
 
   const [syncing, setSyncing] = useState(false);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.localStorage.getItem('finguard-onboarding-dismissed') === 'true'
+      : false,
+  );
+
+  const dismissOnboarding = () => {
+    window.localStorage.setItem('finguard-onboarding-dismissed', 'true');
+    setOnboardingDismissed(true);
+  };
 
   if (!user) return null;
 
@@ -211,11 +224,14 @@ export function WalletHomePage() {
                   className="grid grid-cols-1 gap-2.5 pt-1 min-[360px]:grid-cols-2 sm:flex sm:flex-wrap"
                   aria-label="Quick actions"
                 >
-                  <motion.div
-                    whileHover={{ y: -1.5 }}
-                    whileTap={{ scale: 0.97 }}
-                    transition={FG_SPRING}
-                    className="w-full sm:w-auto"
+                  <Magnet
+                    padding={22}
+                    magnetStrength={5}
+                    maxOffset={5}
+                    tilt={0}
+                    scale={1.015}
+                    wrapperClassName="w-full sm:w-auto"
+                    innerClassName="w-full sm:w-auto"
                   >
                     <Link
                       to="/qr/receive"
@@ -224,7 +240,7 @@ export function WalletHomePage() {
                       <QrCode size={16} />
                       <span>My Receive QR</span>
                     </Link>
-                  </motion.div>
+                  </Magnet>
 
                   <button
                     type="button"
@@ -268,6 +284,100 @@ export function WalletHomePage() {
               </div>
             </SpotlightCard>
           </MotionItem>
+
+          {/* First-Time New Wallet Onboarding Checklist (0 VND · ADR-013) */}
+          <AnimatePresence>
+            {rawBalanceBigInt === 0n && !onboardingDismissed && (
+              <MotionItem>
+                <section
+                  aria-label="Get started checklist"
+                  className="fg-card flex flex-col gap-3.5 p-5 sm:p-6"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h2 className="m-0 text-[15px] font-semibold text-ink">
+                        <ShinyText
+                          text="Get Started with FinGuard"
+                          trigger="view"
+                          color={theme === 'dark' ? '#f7f6f2' : '#161513'}
+                          shineColor={theme === 'dark' ? '#dfb45f' : '#8f6414'}
+                          speed={2}
+                          shineWidth={26}
+                          glow={0}
+                        />
+                      </h2>
+                      <p className="mt-0.5 mb-0 text-xs text-muted">
+                        Your VND wallet is active. Explore the ready flows below.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={dismissOnboarding}
+                      className="inline-flex min-h-11 items-center rounded-lg px-2.5 text-xs font-medium text-muted transition hover:bg-[var(--hover-wash)] hover:text-ink sm:min-h-9"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    <GlareHover
+                      width="100%"
+                      height="auto"
+                      background="var(--bg)"
+                      borderColor="var(--line)"
+                      borderRadius="12px"
+                      glareColor={theme === 'dark' ? '#dfb45f' : '#c99738'}
+                      glareOpacity={theme === 'dark' ? 0.14 : 0.16}
+                      variant="sheen"
+                      rimGlint
+                      transitionDuration={650}
+                    >
+                      <Link
+                        to="/qr/receive"
+                        className="flex w-full items-center gap-3 px-3.5 py-3 text-left"
+                      >
+                        <span className="tabular-mono inline-grid h-8 w-8 shrink-0 place-items-center rounded-full border border-accent-line bg-accent-soft text-xs font-semibold text-accent">
+                          1
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-ink">Share your Receive QR</div>
+                          <div className="text-[11px] text-muted">
+                            Download PNG or copy a web payment link
+                          </div>
+                        </div>
+                      </Link>
+                    </GlareHover>
+                    <GlareHover
+                      width="100%"
+                      height="auto"
+                      background="var(--bg)"
+                      borderColor="var(--line)"
+                      borderRadius="12px"
+                      glareColor={theme === 'dark' ? '#dfb45f' : '#c99738'}
+                      glareOpacity={theme === 'dark' ? 0.14 : 0.16}
+                      variant="sheen"
+                      rimGlint
+                      transitionDuration={650}
+                    >
+                      <Link
+                        to="/security"
+                        className="flex w-full items-center gap-3 px-3.5 py-3 text-left"
+                      >
+                        <span className="tabular-mono inline-grid h-8 w-8 shrink-0 place-items-center rounded-full border border-accent-line bg-accent-soft text-xs font-semibold text-accent">
+                          2
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-ink">Review limits & theme</div>
+                          <div className="text-[11px] text-muted">
+                            Check VND caps and Dark/Light appearance
+                          </div>
+                        </div>
+                      </Link>
+                    </GlareHover>
+                  </div>
+                </section>
+              </MotionItem>
+            )}
+          </AnimatePresence>
 
           {/* Recent Activity Placeholder */}
           <MotionItem>

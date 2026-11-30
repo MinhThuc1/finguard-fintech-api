@@ -36,7 +36,7 @@ Centered high-focus receive card (`max-width: 480px`):
 | **Frozen Wallet Warning** *(conditional)* | Shown when `wallet.status === 'FROZEN'`: *"Your wallet is frozen. Other FinGuard users cannot send transfers to this QR until your wallet is unfrozen."* |
 | **Receive QR Card** | Elevated dark card containing: user's **`fullName`**, `email`, FinGuard badge, and the QR code rendered inside a **solid `#ffffff` white quiet-zone box (`padding >= 20px`)** (`NFR-UX-04`). When dynamic amount is set, displays a gold pill above the QR (`Requested: 150,000 VND` + optional memo). |
 | **Preset Amount Controls** | Button **Set Amount** (opens inline/sheet form with integer VND amount + optional 140-char memo + **Apply to QR**). When active, shows **Edit Amount** and **Clear Amount** buttons. |
-| **Share & Save Action Bar** | **Download PNG** (exports branded canvas/QR image `finguard-qr-{email}.png`) + **Copy Payment Code** (copies `finguard://pay?...` payload for manual paste in `SCR-07`) + **Copy Email** (copies raw email). |
+| **Share & Save Action Bar** | **Download PNG** (exports branded canvas/QR image `finguard-qr-{email}.png`) + **Copy Payment Link** (copies shareable web URL `<origin>/transfer?walletId=<id>[&amount=...][&note=...]` per `ADR-013`) + **Copy Payment Code** (copies `finguard://pay?...` payload for manual paste in `SCR-07`) + **Copy Email** (copies raw email). |
 | **Wallet Identifier Footer** | Compact copyable `Wallet ID` in `DM Mono` for support/direct lookup. |
 
 ---

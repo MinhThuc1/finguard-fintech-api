@@ -7,7 +7,7 @@
 
 ## 1. Route & Access Guards
 - **Route**: `/transfer`
-- **Optional Navigation State** (from `SCR-07` Scan-to-Pay): `{ prefilledRecipient: { walletId, fullName, email }, prefilledAmount?: string, prefilledNote?: string }` — jumps directly to **Step 2 (Amount & Memo)** with the server-verified recipient selected and any QR `amount`/`note` pre-filled as **editable** (`ADR-007`), immediately running inline balance and limit validation if the QR amount exceeds sender bounds.
+- **Optional Navigation State / Web Payment Link Query Params** (from `SCR-07` Scan-to-Pay, `SCR-02` Quick Send, `SCR-08` Send Again, or shareable URL `/transfer?walletId=<uuid>[&amount=<int>][&note=<uri>]` per `ADR-013`): resolves authoritative `{ walletId, fullName, email }` via `GET /transfers/recipient-lookup?walletId=...` and jumps directly to **Step 2 (Amount & Memo)** with any `amount`/`note` pre-filled as **editable** (`ADR-007`), immediately running inline balance and limit validation. When returning from a settled `SCR-04` shortfall top-up draft (`ADR-013`), restores `{ recipient, amount, note }` straight to **Step 3 (Review & Confirm)** with a newly minted `idempotencyKey`.
 - **Entry Guards**:
   - `AuthGuard`
   - `ActiveWalletGuard` — if `wallet.status === 'FROZEN'`, render Frozen Wallet Lock View with **Back to Home** button.
@@ -48,7 +48,7 @@ Centered single-column MoMo-style stepper (`max-width: 560px`) with subtle step 
 ### Step 4 — Outcome Views (`COMPLETED` | `FAILED` | `UNCERTAIN_TIMEOUT`)
 | Outcome | Visual & Actions |
 | :--- | :--- |
-| **`COMPLETED` (Success Receipt)** | Check icon, **Transfer Sent**, `-250,000 VND`, Recipient `fullName` & `email`, Transfer ID (copyable), Memo, `completedAt`, refreshed `balanceAfter`, **Send Another** (resets flow to Step 1), **Back to Home** (`/`). |
+| **`COMPLETED` (Success Receipt)** | Check icon, **Transfer Sent**, `-250,000 VND`, Recipient `fullName` & `email`, Transfer ID (copyable), Memo, `completedAt`, refreshed `balanceAfter`, **Save Receipt PNG** (client-side PNG export per `ADR-013`), **Send Again** (pre-fills Step 2 for the same recipient), **Send to Someone Else** (resets to Step 1), and **Back to Home** (`/`). |
 | **`FAILED` (Definitive Error)** | `--danger` icon, **Transfer Not Completed**, human-readable error reason (`INSUFFICIENT_BALANCE`, `WALLET_FROZEN`, `RECIPIENT_UNAVAILABLE`, `DAILY_LIMIT_EXCEEDED`, `PIN_LOCKED`), reassurance *"Your wallet balance was not deducted"*, **Edit & Try Again** (generates fresh `idempotencyKey`), **Back to Home**. |
 | **`UNCERTAIN_TIMEOUT` (Network Timeout / `502`–`504`)** | Amber alert icon, **Transfer Status Pending Confirmation**, explanation *"We did not receive a response in time. Retrying uses the exact same reference so you will never be charged twice."*, **Retry Safely** (re-sends `POST /transfers` with the **EXACT SAME `idempotencyKey`**), and **Check Activity History** (`/activity`). |
 

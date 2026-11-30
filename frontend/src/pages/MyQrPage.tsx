@@ -13,9 +13,12 @@ import QRCode from 'qrcode';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FG_EASE, FG_SPRING, MotionItem, MotionPage } from '../components/MotionPrimitives';
+import GlareHover from '../components/react-bits/GlareHover';
+import Magnet from '../components/react-bits/Magnet';
 import SpotlightCard from '../components/react-bits/SpotlightCard';
 import {
   buildReceiveQrPayload,
+  buildWebPaymentLink,
   DEFAULT_VND_LIMITS,
   formatVnd,
   formatVndNumber,
@@ -43,6 +46,14 @@ export function MyQrPage() {
   const payload = useMemo(() => {
     if (!walletId) return '';
     return buildReceiveQrPayload(walletId, {
+      amount: appliedAmount,
+      note: appliedNote,
+    });
+  }, [walletId, appliedAmount, appliedNote]);
+
+  const webPaymentLink = useMemo(() => {
+    if (!walletId) return '';
+    return buildWebPaymentLink(walletId, {
       amount: appliedAmount,
       note: appliedNote,
     });
@@ -211,30 +222,46 @@ export function MyQrPage() {
               )}
             </AnimatePresence>
 
-            {/* Solid #ffffff Quiet Zone (NFR-UX-04, safe down to 320px viewport) */}
+            {/* Solid #ffffff Quiet Zone with subtle metallic rim glint on hover (NFR-UX-04) */}
             <motion.div
               key={payload}
               initial={{ scale: 0.96, opacity: 0.85 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ duration: 0.24, ease: FG_EASE }}
-              className="inline-flex max-w-full flex-col items-center gap-2.5 rounded-2xl border border-line-strong bg-white p-4 text-[#161513] sm:p-5"
+              className="max-w-full"
             >
-              {qrDataUrl ? (
-                <img
-                  src={qrDataUrl}
-                  alt={`FinGuard Receive QR for ${user.fullName}`}
-                  width={220}
-                  height={220}
-                  className="block aspect-square h-auto w-[min(220px,calc(100vw-96px))]"
-                />
-              ) : (
-                <div className="grid aspect-square w-[min(220px,calc(100vw-96px))] place-items-center bg-[#f6f5f1] text-[#54504a]">
-                  <QrCode size={32} />
+              <GlareHover
+                width="auto"
+                height="auto"
+                background="#ffffff"
+                borderColor="var(--line-strong)"
+                borderRadius="16px"
+                glareColor="#dfb45f"
+                glareOpacity={0.12}
+                variant="sheen"
+                rimGlint
+                transitionDuration={650}
+                className="inline-flex! max-w-full p-4 text-[#161513] sm:p-5"
+              >
+                <div className="flex flex-col items-center gap-2.5">
+                  {qrDataUrl ? (
+                    <img
+                      src={qrDataUrl}
+                      alt={`FinGuard Receive QR for ${user.fullName}`}
+                      width={220}
+                      height={220}
+                      className="block aspect-square h-auto w-[min(220px,calc(100vw-96px))]"
+                    />
+                  ) : (
+                    <div className="grid aspect-square w-[min(220px,calc(100vw-96px))] place-items-center bg-[#f6f5f1] text-[#54504a]">
+                      <QrCode size={32} />
+                    </div>
+                  )}
+                  <span className="tabular-mono text-[11px] font-medium text-[#54504a]">
+                    FinGuard P2P · Single-ID QR
+                  </span>
                 </div>
-              )}
-              <span className="tabular-mono text-[11px] font-medium text-[#54504a]">
-                FinGuard P2P · Single-ID QR
-              </span>
+              </GlareHover>
             </motion.div>
 
             {/* Smooth Expanding Dynamic Amount Form */}
@@ -352,19 +379,45 @@ export function MyQrPage() {
             </AnimatePresence>
 
             {/* Share & Save Action Bar */}
-            <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-3">
-              <motion.button
-                type="button"
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.97 }}
-                transition={FG_SPRING}
-                onClick={handleDownloadPng}
-                disabled={!qrDataUrl}
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-action px-3 text-xs font-semibold whitespace-nowrap text-action-ink transition-colors hover:bg-action-hover disabled:opacity-50 sm:min-h-10"
+            <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
+              <Magnet
+                padding={18}
+                magnetStrength={5}
+                maxOffset={4}
+                tilt={0}
+                scale={1.01}
+                wrapperClassName="w-full"
+                innerClassName="w-full"
               >
-                <Download size={14} />
-                <span>Download PNG</span>
-              </motion.button>
+                <button
+                  type="button"
+                  onClick={handleDownloadPng}
+                  disabled={!qrDataUrl}
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-action px-3 text-xs font-semibold whitespace-nowrap text-action-ink transition-colors hover:bg-action-hover disabled:opacity-50 sm:min-h-10"
+                >
+                  <Download size={14} />
+                  <span>Download PNG</span>
+                </button>
+              </Magnet>
+
+              <Magnet
+                padding={18}
+                magnetStrength={5}
+                maxOffset={4}
+                tilt={0}
+                scale={1.01}
+                wrapperClassName="w-full"
+                innerClassName="w-full"
+              >
+                <button
+                  type="button"
+                  onClick={() => handleCopy(webPaymentLink, 'link', 'Web payment link copied')}
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-accent-line bg-accent-soft px-3 text-xs font-semibold whitespace-nowrap text-accent transition-colors hover:bg-surface-3 sm:min-h-10"
+                >
+                  {copiedField === 'link' ? <Check size={14} className="text-success" /> : <Copy size={14} />}
+                  <span>Copy Payment Link</span>
+                </button>
+              </Magnet>
 
               <motion.button
                 type="button"
@@ -375,7 +428,7 @@ export function MyQrPage() {
                 className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold whitespace-nowrap text-ink transition-colors hover:border-line-strong hover:bg-surface-3 sm:min-h-10"
               >
                 {copiedField === 'code' ? <Check size={14} className="text-success" /> : <Copy size={14} />}
-                <span>Copy Code</span>
+                <span>Copy QR Code</span>
               </motion.button>
 
               <motion.button

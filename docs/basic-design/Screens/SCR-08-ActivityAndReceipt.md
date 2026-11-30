@@ -39,7 +39,7 @@ Slide-over right drawer on desktop (`>= 860px`) / bottom sheet or full modal on 
 | **Counterparty / Source** | For `TRANSFER_IN`/`TRANSFER_OUT`: Counterparty `fullName` + `email`; for `TOP_UP`: `SePay Bank Transfer` + `orderCode`; for `REFUND`/`ADJUSTMENT`: `FinGuard Administration` |
 | **Balance Audit Block** | Three tabular rows: **Balance Before** (`balanceBefore`), **Transaction Amount** (`+amount` when `direction === 'CREDIT'`, `-amount` when `direction === 'DEBIT'`; wire `amount` is always positive `> 0` per `ADR-010`), **Balance After** (`balanceAfter`) — visually demonstrating ledger immutability |
 | **Reference & Metadata** | **Transaction ID** (`id`, copyable), **Reference Type** (`referenceType`), **Reference ID** (`referenceId`, copyable), **Timestamp** (`createdAt`), and **Memo / Description** (`description` or `—`) |
-| **Actions** | **Copy Receipt Reference** (copies Transaction ID + Reference ID) + **Close** (`Esc` key supported) |
+| **Actions** | **Save Receipt PNG** (exports clean client-side PNG receipt per `ADR-013`) + **Send Again** (shown on `TRANSFER_OUT`/`TRANSFER_IN` entries when wallet is `ACTIVE`, jumping to `SCR-05` Step 2 via fresh `recipient-lookup`) + **Copy Receipt Reference** (copies Transaction ID + Reference ID) + **Close** (`Esc` key supported) |
 
 ---
 

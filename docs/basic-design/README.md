@@ -78,7 +78,7 @@ See [ApiContracts.md](./ApiContracts.md) for full schemas. Summary of module imp
 
 | NestJS Module | Status | Endpoints in Contract |
 | :--- | :--- | :--- |
-| `src/auth` | `[EXISTS-BE]` | `POST /auth/register`, `POST /auth/login`, `GET /auth/me` |
+| `src/auth` | `[EXISTS-BE]` + `[NEW-BE-PROPOSED]` | `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `PATCH /auth/password` *(proposed)* |
 | `src/wallet` | `[SCHEMA-READY]` + `[NEW-BE-PROPOSED]` | `GET /wallet`, `GET /wallet/transactions`, `GET /wallet/transactions/:id` |
 | `src/payments` + `src/sepay` | `[SCHEMA-READY]` + `[NEW-BE-PROPOSED]` | `POST /payments/top-up`, `GET /payments`, `GET /payments/:id`, `POST /payments/:id/cancel`, `POST /webhooks/sepay` |
 | `src/transfers` | `[SCHEMA-READY]` + `[NEW-BE-PROPOSED]` | `GET /transfers/recipient-lookup`, `POST /transfers`, `GET /transfers/:id` |

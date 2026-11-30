@@ -32,7 +32,7 @@
 
 | Terminal Status | Visual & Components |
 | :--- | :--- |
-| **`PAID` (Success Receipt)** | Emerald/gold check mark, headline **Top-Up Completed**, credited amount (`+500,000 VND`), `orderCode`, `paidAt` timestamp, refreshed `wallet.balance`, **View in Activity** button, and **Back to Home** primary CTA. |
+| **`PAID` (Success Receipt)** | Emerald/gold check mark, headline **Top-Up Completed**, credited amount (`+500,000 VND`), `orderCode`, `paidAt` timestamp, refreshed `wallet.balance`, **View in Activity** button, and **Back to Home** CTA. **If launched from a `SCR-05` transfer shortfall draft (`ADR-013`)**, surfaces a prominent primary CTA **Continue Transfer to {fullName} ({amount} VND) →** navigating directly back to `SCR-05` Step 3 (Review & Confirm) with a fresh `idempotencyKey`. |
 | **`EXPIRED`** | Amber clock icon, headline **Top-Up Order Expired**, warning callout (*"Do not transfer funds to this Virtual Account or reference code."*), `orderCode` & `amount`, **Create New Top-Up** primary CTA (`/top-up`), and **Back to Home**. |
 | **`CANCELLED`** | Neutral muted icon, headline **Top-Up Cancelled**, `orderCode` & `amount`, **Start New Top-Up** primary CTA, and **Back to Home**. |
 | **`FAILED`** | `--danger` alert icon, headline **Top-Up Failed**, clear explanation that no wallet credit occurred, **Try Again** CTA (`/top-up`), and **Back to Home**. |
