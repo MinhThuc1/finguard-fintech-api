@@ -22,7 +22,7 @@
 | [Screens/SCR-06-MyQr.md](./Screens/SCR-06-MyQr.md) | Personal Receive QR (Static + Dynamic Amount/Memo) | FE |
 | [Screens/SCR-07-ScanQr.md](./Screens/SCR-07-ScanQr.md) | Web Scan-to-Pay QR (Camera + Image Upload + Manual Fallback) | FE + BE |
 | [Screens/SCR-08-ActivityAndReceipt.md](./Screens/SCR-08-ActivityAndReceipt.md) | Transaction History (Ledger + Top-Up Orders) & Receipt Drawer | FE + BE |
-| [Screens/SCR-09-SecurityAndLimits.md](./Screens/SCR-09-SecurityAndLimits.md) | Security Settings, Optional 6-Digit PIN & VND Limits | FE + BE |
+| [Screens/SCR-09-SecurityAndLimits.md](./Screens/SCR-09-SecurityAndLimits.md) | Me / My Wallet (Profile Identity, Limits, Security Center & Preferences) | FE + BE |
 | [Screens/SCR-10-AdminConsole.md](./Screens/SCR-10-AdminConsole.md) | Minimal Admin Web Console (Search, Freeze/Suspend, Refund/Adjustment) | FE + BE |
 
 ---
@@ -36,24 +36,24 @@
 | **SCR-03** | Top-Up Amount Selection | `/top-up` | `AuthGuard` + `ActiveWalletGuard` | `UC-05`, `UC-12` | `FR-TOP-01`–`03`, `FR-WAL-06` |
 | **SCR-04** | Top-Up Checkout & Status Tracker | `/top-up/:paymentId` | `AuthGuard` (owner verified by BE) | `UC-05`, `UC-06`, `UC-12` | `FR-TOP-04`–`10` |
 | **SCR-05** | P2P Wallet Transfer | `/transfer` | `AuthGuard` + `ActiveWalletGuard` | `UC-07`, `UC-09`, `UC-12` | `FR-TRF-01`–`10`, `FR-ERR-02` |
-| **SCR-06** | My Receive QR | `/qr/receive` | `AuthGuard` | `UC-08`, `UC-12` | `FR-QR-01`–`02` |
-| **SCR-07** | Scan-to-Pay QR | `/qr/scan` | `AuthGuard` + `ActiveWalletGuard` | `UC-09`, `UC-12` | `FR-QR-03`–`05`, `FR-TRF-01` |
+| **SCR-06** | My Receive QR *(QR Hub)* | `/qr/receive` | `AuthGuard` | `UC-08`, `UC-12` | `FR-QR-01`–`02` |
+| **SCR-07** | Scan-to-Pay QR *(QR Hub)* | `/qr/scan` | `AuthGuard` + `ActiveWalletGuard` | `UC-09`, `UC-12` | `FR-QR-03`–`05`, `FR-TRF-01` |
 | **SCR-08** | Activity (Ledger & Top-Up Orders) + Receipt | `/activity` (receipt query `?tx=:id`) | `AuthGuard` | `UC-06`, `UC-10` | `FR-HIS-01`–`05` |
-| **SCR-09** | Security & Limits | `/security` | `AuthGuard` | `UC-03`, `UC-11` | `FR-SEC-01`–`04`, `FR-AUTH-06` |
+| **SCR-09** | Me / My Wallet (Profile, Limits & Security Center) | `/me` (alias `/security`) | `AuthGuard` | `UC-03`, `UC-11` | `FR-SEC-01`–`04`, `FR-AUTH-06` |
 | **SCR-10** | Minimal Admin Web Console | `/admin`, `/admin/users/:userId` | `AuthGuard` + `AdminRoleGuard` | `UC-13`–`UC-16` | `FR-ADM-01`–`06` |
 
 ---
 
 ## 3. Shared Application Shell & Responsive Navigation
 
-Grounded in [frontend/DESIGN_PLAN.md](../../frontend/DESIGN_PLAN.md), [frontend/src/styles.css](../../frontend/src/styles.css), and [ADR-008](../SRS/ADRs.md):
+Grounded in [frontend/DESIGN_PLAN.md](../../frontend/DESIGN_PLAN.md), [frontend/src/styles.css](../../frontend/src/styles.css), [ADR-008](../SRS/ADRs.md), and [ADR-014](../SRS/ADRs.md):
 
 - **Styling & Theme Tokens**: **Tailwind CSS 4** (`@tailwindcss/vite`) with dual Dark/Light `@theme` CSS tokens (`ADR-012`): **Obsidian Dark (default)** (`--bg: #09090b`, `--surface: #131316`, `--rail-bg: #0d0d10`, `--ink: #f7f6f2`, `--action: #dfb45f`, `--danger: #ff7a6b`, `--success: #4ade9a`, `--warning: #f0be59`) and **Warm Alabaster Light** (`--bg: #f6f5f1`, `--surface: #ffffff`, `--rail-bg: #eeece6`, `--ink: #161513`, `--action: #171512`, `--accent: #8f6414`, persisted in `localStorage` key `finguard-theme`).
 - **Typography**: `Instrument Sans` for UI copy; `DM Mono` with `font-variant-numeric: tabular-nums` for all VND amounts, VA numbers, order codes, countdowns, and UUID/reference codes.
-- **Desktop Layout (`>= 860px`)**: Persistent left navigation rail (`240px`) + top status bar (shows `FROZEN` banner globally when applicable) + centered workspace container (`max-width: 960px` for dashboards/tables; `max-width: 560px` for focused transaction forms).
-  - Rail Items (Standard User): **Home** (`/`), **Transfer** (`/transfer`), **Scan QR** (`/qr/scan`), **Activity** (`/activity`), **Security** (`/security`).
+- **Desktop Layout (`>= 768px`)**: Persistent left architectural ledger rail (`256px`) + live balance readout + top status banners (`FROZEN` / JWT `< 5m` expiry) + centered workspace container (`max-width: 1080px` for dashboards/tables; `max-width: 560px` for focused transaction forms).
+  - Rail Items (Standard User, matching MoMo's 5-tab IA): **Home** (`/`), **Transfer** (`/transfer`), **Scan QR** (`/qr/scan`), **Activity** (`/activity`), **Me** (`/me`, alias `/security`), plus a quick split footer strip for **Top Up** (`/top-up`) and **My QR** (`/qr/receive`).
   - Rail Item (`ADMIN` only): **Admin Console** (`/admin`) separated by a hairline divider with an `ADMIN` pill badge.
-- **Mobile Layout (`< 860px`)**: Single-column workspace with sticky MoMo-style **Bottom Navigation Bar** (5 slots: **Home**, **Transfer**, **Scan QR** [elevated gold center action], **Activity**, **Security**). For `ADMIN` users on mobile, an **Admin** shortcut appears in the top header and Security screen.
+- **Mobile Layout (`< 768px`)**: Single-column workspace with sticky MoMo-style **5-Tab Bottom Navigation Bar**: **Home** (`/`), **Transfer** (`/transfer`), **Scan QR** (`/qr/scan`, elevated center gold button), **Activity** (`/activity`), **Me** (`/me`). **My Receive QR** (`/qr/receive`) is 1-tap accessible from Home's 4-tile action strip + header icon, inside the QR Hub toggle (`Scan QR ↔ My QR`), and on the `Me` profile header (`ADR-014`). For `ADMIN` users on mobile, an **Admin** shortcut appears in the `Me` screen.
 - **Global Persistent Banners**:
   1. **Frozen Wallet Banner**: Displayed above main content across all authenticated user screens whenever `user.wallet.status === 'FROZEN'`.
   2. **Offline / API Unreachable Banner**: Non-blocking top notice when network requests fail with no HTTP response.

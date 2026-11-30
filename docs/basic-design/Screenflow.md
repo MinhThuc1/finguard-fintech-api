@@ -53,7 +53,8 @@ flowchart TD
     SCR08 -->|Click Ledger Row| Receipt["Receipt Drawer<br/>/activity?tx=:id"]
     Receipt -->|Send Again CTA| SCR05
 
-    SCR02 -->|Nav: Security| SCR09["SCR-09: Security & Limits<br/>/security"]
+    SCR02 -->|Nav: Me| SCR09["SCR-09: Me / My Wallet & Security<br/>/me (alias /security)"]
+    SCR09 -->|1-Tap Profile My QR| SCR06
     SCR09 -->|Sign Out| SCR01
 
     SCR02 -->|Nav: Admin Console<br/>role == ADMIN| GuardAdmin{"Role == ADMIN?"}
@@ -73,7 +74,7 @@ flowchart TD
 | :--- | :--- | :--- | :--- |
 | **Session Hydrate Guard** | All routes on cold load | If `accessToken` exists in `useAuthStore`, call `GET /auth/me` before rendering protected content | Render centered brand loader (`Checking session…`); on `401` or network auth failure, `clearSession()` and redirect to `/auth?reason=session_expired` |
 | **PublicOnlyGuard** | `/auth` | `accessToken === null` | Redirect immediately to preserved `returnUrl` (validated internal relative path only, preventing open-redirect) or `/` |
-| **AuthGuard** | `/`, `/top-up*`, `/transfer`, `/qr/*`, `/activity`, `/security`, `/admin*` | Valid hydrated `accessToken` and `user` | Save relative `location.pathname + search` as `returnUrl` and redirect to `/auth` |
+| **AuthGuard** | `/`, `/top-up*`, `/transfer`, `/qr/*`, `/activity`, `/me`, `/security`, `/admin*` | Valid hydrated `accessToken` and `user` | Save relative `location.pathname + search` as `returnUrl` and redirect to `/auth` |
 | **ActiveWalletGuard** | `/top-up`, `/transfer`, `/qr/scan` | Live `wallet.status === 'ACTIVE'` (sourced authoritatively from `GET /wallet` synced into `useAuthStore`, per `ADR-009`) | Do **not** hide the route with a dead 404; render the route's **Frozen Wallet Lock State** (clear alert explaining read-only mode + link back to `/` or `/activity`). Backend independently enforces `403 WALLET_FROZEN` |
 | **AdminRoleGuard** | `/admin`, `/admin/users/:userId` | `user.role === 'ADMIN'` | Render **403 Access Denied** screen with **Back to Wallet Home** CTA. Backend independently enforces `403 ADMIN_REQUIRED` |
 | **Unsaved / Active-Checkout Exit Guard** | `/top-up/:paymentId` (`PENDING`), `/transfer` (`SUBMITTING`) | User clicks Back / navigates away | On `SCR-04`: stop polling timer immediately on unmount (order remains resumable from Home & Activity — no blocking modal needed). On `SCR-05` while `SUBMITTING`: disable navigation controls until response or timeout settles |

@@ -20,7 +20,7 @@ Centered scanner workspace (`max-width: 560px`) designed for both desktop and mo
 
 | Component | Description |
 | :--- | :--- |
-| **Top Header** | Back button (`← Home`) + title **Scan to Pay** + quick link to **My QR** (`/qr/receive`). |
+| **Unified QR Hub Header** | Back button (`← Home`) + MoMo-style 1-tap segmented hub switcher (**`Scan QR`** `/qr/scan` ↔ `My Receive QR` `/qr/receive`) (`ADR-014`). |
 | **Input Mode Segmented Tabs** | Three accessible tabs: **Camera** (live `getUserMedia`), **Upload Image** (PNG/JPG/WebP file picker + drag-and-drop), and **Paste Code** (text input for `finguard://pay?...` string or direct link to email transfer). |
 | **Camera Viewfinder** *(`Camera` tab)* | Responsive square viewfinder with gold corner reticles, camera switch button (front/rear when multiple cameras exist), permission-request prompt, and graceful fallback notice when no camera / permission denied. |
 | **Image Dropzone** *(`Upload Image` tab)* | File input (`accept="image/png,image/jpeg,image/webp"`, max `5 MB`) decoding QR client-side (e.g., `jsQR` / `html5-qrcode`) without uploading the image to the server. |
@@ -50,7 +50,7 @@ When any mode decodes raw text `raw`:
 | State | Behavior |
 | :--- | :--- |
 | **Camera Initializing** | Centered spinner inside viewfinder (*"Requesting camera access…"*) |
-| **Camera Denied / Unavailable** | Non-fatal info card explaining camera is unavailable with one-click buttons to switch to **Upload Image** or **Paste Code** |
+| **Camera Denied / Unavailable** | Non-fatal info message inside the viewfinder guiding the user to switch to the **Upload Image** or **Paste Code** tabs directly above (no duplicate mode buttons inside the frame) |
 | **Scanning (Active)** | Live video preview with gold scan frame; pauses immediately on first decode to avoid duplicate API calls |
 | **Verifying Recipient (Loading)** | Spinner overlay (*"Verifying FinGuard recipient…"*) while `recipient-lookup` is in flight |
 | **Error (Invalid QR / Lookup Error / `429`)** | Targeted error banner (`404` recipient not found, `422` recipient frozen, `429` rate-limited) + **Scan Again** button resuming stream |

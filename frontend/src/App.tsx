@@ -1,12 +1,17 @@
 import { MotionConfig } from 'motion/react';
 import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { AppShell, BrandMark, GlobalToast } from './components/AppShell';
+import { AppShell, GlobalToast } from './components/AppShell';
+import { BrandSplash } from './components/BrandMark';
 import ClickSpark from './components/react-bits/ClickSpark';
 import { apiClient } from './lib/api-client';
+import { ActivityPage } from './pages/ActivityPage';
 import { AuthPage } from './pages/AuthPage';
 import { MyQrPage } from './pages/MyQrPage';
+import { ScanQrPage } from './pages/ScanQrPage';
 import { SecurityPage } from './pages/SecurityPage';
+import { TopUpPage } from './pages/TopUpPage';
+import { TransferPage } from './pages/TransferPage';
 import { WalletHomePage } from './pages/WalletHomePage';
 import { useAuthStore } from './store/auth.store';
 import { useUiStore } from './store/ui.store';
@@ -47,13 +52,16 @@ function PublicOnlyGuard({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   const accessToken = useAuthStore((s) => s.accessToken);
+  const isStubSession = useAuthStore((s) => s.isStubSession);
   const setUser = useAuthStore((s) => s.setUser);
   const clearSession = useAuthStore((s) => s.clearSession);
   const theme = useUiStore((s) => s.theme);
-  const [checkingSession, setCheckingSession] = useState(Boolean(accessToken));
+  const [checkingSession, setCheckingSession] = useState(
+    Boolean(accessToken) && !isStubSession,
+  );
 
   useEffect(() => {
-    if (!accessToken) {
+    if (!accessToken || isStubSession) {
       setCheckingSession(false);
       return;
     }
@@ -74,17 +82,10 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [accessToken, clearSession, setUser]);
+  }, [accessToken, isStubSession, clearSession, setUser]);
 
   if (checkingSession) {
-    return (
-      <main className="grid min-h-[100svh] place-items-center bg-bg text-ink">
-        <div className="flex flex-col items-center gap-3">
-          <BrandMark />
-          <p className="m-0 text-sm text-muted">Checking session…</p>
-        </div>
-      </main>
-    );
+    return <BrandSplash visible mode="loading" caption="Checking your session…" />;
   }
 
   return (
@@ -133,7 +134,12 @@ export default function App() {
             }
           >
             <Route path="/" element={<WalletHomePage />} />
+            <Route path="/top-up" element={<TopUpPage />} />
+            <Route path="/transfer" element={<TransferPage />} />
+            <Route path="/qr/scan" element={<ScanQrPage />} />
             <Route path="/qr/receive" element={<MyQrPage />} />
+            <Route path="/activity" element={<ActivityPage />} />
+            <Route path="/me" element={<SecurityPage />} />
             <Route path="/security" element={<SecurityPage />} />
           </Route>
 

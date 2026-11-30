@@ -9,8 +9,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@react-three/fiber": "^9.8.2",
+    "@shadergradient/react": "^2.4.20",
     "@tailwindcss/vite": "^4.3.5",
     "axios": "^1.13.2",
+    "camera-controls": "^3.1.2",
     "lucide-react": "^0.468.0",
     "motion": "^14.14.0",
     "qrcode": "^1.5.4",
@@ -18,12 +21,15 @@
     "react-dom": "^19.2.0",
     "react-router-dom": "^7.18.7",
     "tailwindcss": "^4.3.5",
+    "three": "^0.187.0",
+    "three-stdlib": "^2.36.1",
     "zustand": "^5.0.8"
   },
   "devDependencies": {
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.2",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^5.1.1",
     "typescript": "^5.9.3",
     "vite": "^7.2.2"

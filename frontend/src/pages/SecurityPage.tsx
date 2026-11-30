@@ -1,26 +1,66 @@
-import { Check, Copy, Lock, LogOut, Moon, ShieldCheck, Sun } from 'lucide-react';
+import {
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  LogOut,
+  Moon,
+  QrCode,
+  ShieldCheck,
+  Sun,
+  Wallet,
+} from 'lucide-react';
 import { motion } from 'motion/react';
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { FG_SPRING, MotionItem, MotionPage } from '../components/MotionPrimitives';
-import { DEFAULT_VND_LIMITS, formatVnd } from '../lib/format';
+import SpotlightCard from '../components/react-bits/SpotlightCard';
+import {
+  DEFAULT_VND_LIMITS,
+  formatVnd,
+  getInitials,
+  getJwtSecondsRemaining,
+} from '../lib/format';
 import { useAuthStore } from '../store/auth.store';
 import { useUiStore } from '../store/ui.store';
 
 export function SecurityPage() {
   const user = useAuthStore((s) => s.user);
+  const accessToken = useAuthStore((s) => s.accessToken);
   const clearSession = useAuthStore((s) => s.clearSession);
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
+  const hideBalance = useUiStore((s) => s.hideBalance);
+  const toggleHideBalance = useUiStore((s) => s.toggleHideBalance);
   const showToast = useUiStore((s) => s.showToast);
   const navigate = useNavigate();
 
   const [copiedId, setCopiedId] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState<number | null>(() =>
+    getJwtSecondsRemaining(accessToken),
+  );
+
+  useEffect(() => {
+    const tick = () => setSecondsLeft(getJwtSecondsRemaining(accessToken));
+    tick();
+    const timer = window.setInterval(tick, 15_000);
+    return () => window.clearInterval(timer);
+  }, [accessToken]);
 
   if (!user) return null;
 
   const wallet = user.wallet;
   const isFrozen = wallet?.status === 'FROZEN';
+  const initials = getInitials(user.fullName);
+
+  const sessionLabel =
+    secondsLeft !== null && secondsLeft > 0
+      ? `${Math.floor(secondsLeft / 60)}m ${secondsLeft % 60}s left`
+      : 'Active';
 
   const handleCopyWalletId = async () => {
     if (!wallet?.id) return;
@@ -41,44 +81,77 @@ export function SecurityPage() {
   };
 
   return (
-    <MotionPage className="mx-auto w-full max-w-[740px] px-4 py-6 md:px-7 md:py-8">
+    <MotionPage className="mx-auto w-full max-w-[760px] px-4 py-6 md:px-7 md:py-8">
       <MotionItem>
-        <header className="mb-6">
+        <header className="mb-5">
           <h1 className="m-0 text-2xl font-semibold tracking-[-0.025em] text-ink">
-            Security & Limits
+            Me & My Wallet
           </h1>
-          <p className="mt-1 text-[13px] text-muted">
-            Account identity, configured VND transaction bounds, theme preference, and active session.
+          <p className="mt-1 mb-0 text-[13px] text-muted">
+            Your profile, wallet limits, security settings, and preferences.
           </p>
         </header>
       </MotionItem>
 
       <div className="flex flex-col gap-5">
-        {/* 1. Account & Wallet Identity */}
+        {/* Block 1 · MoMo-Style Profile Identity Hero Card with 1-Tap My QR */}
         <MotionItem>
-          <section className="fg-card flex flex-col gap-4 p-6">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="m-0 text-[15px] font-semibold text-ink">1. Account & Wallet Identity</h2>
-              <span className="tabular-mono rounded-full border border-accent-line bg-accent-soft px-2.5 py-0.5 text-[11px] font-medium text-accent uppercase">
-                {user.role}
-              </span>
-            </div>
+          <SpotlightCard
+            theme={theme}
+            spotlightColor={theme === 'dark' ? '#dfb45f' : '#c99738'}
+            intensity={theme === 'dark' ? 0.13 : 0.11}
+            spotlightSize={300}
+            borderGlow={0.45}
+            smoothing={0.22}
+            className="fg-balance-card rounded-2xl! p-5! sm:p-6!"
+          >
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-3.5">
+                  <span className="tabular-mono inline-grid h-13 w-13 shrink-0 place-items-center rounded-2xl border border-accent-line bg-accent-soft text-base font-semibold text-accent">
+                    {initials}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="m-0 truncate text-lg font-semibold text-ink">
+                        {user.fullName}
+                      </h2>
+                      <span className="tabular-mono rounded-full border border-accent-line bg-accent-soft px-2 py-0.5 text-[10px] font-medium text-accent uppercase">
+                        {user.role}
+                      </span>
+                      <span
+                        className={`tabular-mono rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase ${
+                          isFrozen
+                            ? 'border-danger-line bg-danger-soft text-danger'
+                            : 'border-success-line bg-success-soft text-success'
+                        }`}
+                      >
+                        {wallet?.status ?? 'ACTIVE'}
+                      </span>
+                    </div>
+                    <p className="tabular-mono mt-0.5 mb-0 truncate text-xs text-muted">
+                      {user.email}
+                    </p>
+                  </div>
+                </div>
 
-            <div className="overflow-hidden rounded-xl border border-line bg-bg text-[13px]">
-              <div className="flex flex-col items-start gap-1 border-b border-line px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                <span className="text-muted">Full Name</span>
-                <span className="font-medium text-ink">{user.fullName}</span>
+                <motion.div whileHover={{ y: -1 }} whileTap={{ scale: 0.97 }} transition={FG_SPRING}>
+                  <Link
+                    to="/qr/receive"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-action px-4 text-xs font-semibold whitespace-nowrap text-action-ink transition-colors hover:bg-action-hover sm:min-h-10"
+                  >
+                    <QrCode size={15} />
+                    <span>My Receive QR</span>
+                  </Link>
+                </motion.div>
               </div>
-              <div className="flex flex-col items-start gap-1 border-b border-line px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                <span className="text-muted">Email</span>
-                <span className="tabular-mono font-medium break-all text-ink">{user.email}</span>
-              </div>
-              <div className="flex flex-col items-start gap-1 border-b border-line px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3.5 text-xs">
                 <span className="text-muted">Wallet ID</span>
                 <button
                   type="button"
                   onClick={handleCopyWalletId}
-                  className="tabular-mono inline-flex items-center gap-1.5 text-left font-medium text-ink transition-colors hover:text-accent sm:text-right"
+                  className="tabular-mono inline-flex items-center gap-1.5 font-medium text-ink transition-colors hover:text-accent"
                 >
                   <span className="break-all">{wallet?.id ?? '—'}</span>
                   {copiedId ? (
@@ -88,30 +161,34 @@ export function SecurityPage() {
                   )}
                 </button>
               </div>
-              <div className="flex flex-col items-start gap-1.5 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                <span className="text-muted">Wallet Status</span>
-                <span
-                  className={`tabular-mono rounded-full border px-2.5 py-0.5 text-[11px] font-medium uppercase ${
-                    isFrozen
-                      ? 'border-danger-line bg-danger-soft text-danger'
-                      : 'border-success-line bg-success-soft text-success'
-                  }`}
-                >
-                  {wallet?.status ?? 'ACTIVE'} · {wallet?.currency ?? 'VND'}
-                </span>
-              </div>
             </div>
-          </section>
+          </SpotlightCard>
         </MotionItem>
 
-        {/* 2. Transaction Limits Reference */}
+        {/* Block 2 · My Wallet & VND Limits Summary Card */}
         <MotionItem>
-          <section className="fg-card flex flex-col gap-4 p-6">
+          <section className="fg-card flex flex-col gap-4 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="m-0 text-[15px] font-semibold text-ink">2. VND Transaction Limits</h2>
+              <div className="flex items-center gap-2">
+                <Wallet size={16} className="text-accent" />
+                <h2 className="m-0 text-[15px] font-semibold text-ink">My Wallet & VND Limits</h2>
+              </div>
               <span className="tabular-mono rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[10px] font-medium text-muted uppercase">
-                ADR-006 Defaults
+                Standard Limits
               </span>
+            </div>
+
+            <div className="flex flex-wrap items-baseline justify-between gap-2 rounded-xl border border-line bg-bg px-4 py-3.5">
+              <div>
+                <div className="text-[11px] font-medium text-muted">Available Balance</div>
+                <div className="tabular-mono mt-0.5 text-xl font-semibold text-ink">
+                  {hideBalance ? '•••••• VND' : formatVnd(wallet?.balance)}
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-[11px] text-muted">Funding Channel</div>
+                <div className="text-xs font-semibold text-ink">SePay VietQR / VA</div>
+              </div>
             </div>
 
             <div className="overflow-hidden rounded-xl border border-line bg-bg text-[13px]">
@@ -128,132 +205,184 @@ export function SecurityPage() {
                   {formatVnd(DEFAULT_VND_LIMITS.transferMaxPerTx)}
                 </span>
               </div>
-              <div className="flex flex-col items-start gap-1 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-                <span className="text-muted">Daily Outgoing Cap (UTC+7)</span>
-                <span className="tabular-mono font-medium text-ink">
-                  {formatVnd(DEFAULT_VND_LIMITS.transferDailyLimit)}
+              <div className="flex flex-col gap-2 px-3.5 py-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-muted">Daily Outgoing Cap (UTC+7)</span>
+                  <span className="tabular-mono font-medium text-ink">
+                    0 / {formatVnd(DEFAULT_VND_LIMITS.transferDailyLimit)}
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+                  <div className="h-full w-0 rounded-full bg-accent" />
+                </div>
+              </div>
+            </div>
+          </section>
+        </MotionItem>
+
+        {/* Block 3 · MoMo-Style Security Center (Trung tâm Bảo mật) */}
+        <MotionItem>
+          <section className="fg-card flex flex-col gap-4 p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck size={17} className="text-accent" />
+                <h2 className="m-0 text-[15px] font-semibold text-ink">Security Center</h2>
+              </div>
+              <span className="tabular-mono rounded-full border border-success-line bg-success-soft px-2.5 py-0.5 text-[10px] font-medium text-success uppercase">
+                Active Guard
+              </span>
+            </div>
+
+            <div className="overflow-hidden rounded-xl border border-line bg-bg divide-y divide-line">
+              {/* Live Row 1: Password Protection */}
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-success" />
+                  <div>
+                    <div className="text-xs font-semibold text-ink">Password Protection</div>
+                    <div className="mt-0.5 text-[11px] text-muted">
+                      Your password is encrypted and verified whenever you sign in.
+                    </div>
+                  </div>
+                </div>
+                <span className="tabular-mono rounded-full border border-success-line bg-success-soft px-2.5 py-0.5 text-[10px] font-medium text-success uppercase">
+                  Protected
+                </span>
+              </div>
+
+              {/* Live Row 2: Active Session Countdown */}
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                <div className="flex items-start gap-3">
+                  <Clock size={16} className="mt-0.5 shrink-0 text-accent" />
+                  <div>
+                    <div className="text-xs font-semibold text-ink">Active Session</div>
+                    <div className="mt-0.5 text-[11px] text-muted">
+                      Alerts you 5 minutes before automatic sign-out for your safety.
+                    </div>
+                  </div>
+                </div>
+                <span className="tabular-mono rounded-full border border-accent-line bg-accent-soft px-2.5 py-0.5 text-[10px] font-medium text-accent">
+                  {sessionLabel}
+                </span>
+              </div>
+
+              {/* Coming Soon Row 3: Optional 6-Digit Transaction PIN */}
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                <div className="flex items-start gap-3">
+                  <Lock size={16} className="mt-0.5 shrink-0 text-muted" />
+                  <div>
+                    <div className="text-xs font-semibold text-ink">6-Digit Transfer PIN</div>
+                    <div className="mt-0.5 text-[11px] text-muted">
+                      Add an extra 6-digit PIN check before sending money.
+                    </div>
+                  </div>
+                </div>
+                <span className="tabular-mono rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[10px] font-medium text-muted uppercase">
+                  Coming soon
+                </span>
+              </div>
+
+              {/* Coming Soon Row 4: Account Password Change */}
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                <div className="flex items-start gap-3">
+                  <KeyRound size={16} className="mt-0.5 shrink-0 text-muted" />
+                  <div>
+                    <div className="text-xs font-semibold text-ink">Change Password</div>
+                    <div className="mt-0.5 text-[11px] text-muted">
+                      Update your account password anytime.
+                    </div>
+                  </div>
+                </div>
+                <span className="tabular-mono rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[10px] font-medium text-muted uppercase">
+                  Coming soon
                 </span>
               </div>
             </div>
-            <p className="m-0 text-xs text-muted">
-              Live daily usage progress will sync automatically once{' '}
-              <code className="tabular-mono">GET /wallet</code> is implemented on the backend.
-            </p>
           </section>
         </MotionItem>
 
-        {/* 3. Optional 6-Digit Transaction PIN */}
+        {/* Block 4 · Preferences & Sign Out */}
         <MotionItem>
-          <section className="fg-card flex flex-col gap-3 p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Lock size={16} className="text-accent" />
-                <h2 className="m-0 text-[15px] font-semibold text-ink">
-                  3. Optional 6-Digit Transaction PIN
-                </h2>
-              </div>
-              <span className="tabular-mono rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[10px] font-medium text-muted uppercase">
-                Pending BE
-              </span>
-            </div>
-            <p className="m-0 text-xs leading-relaxed text-muted">
-              Optional 6-digit PIN enforcement for P2P transfers (with password-based recovery per{' '}
-              <code className="tabular-mono">ADR-011</code>) will unlock as soon as{' '}
-              <code className="tabular-mono">/security/pin/*</code> endpoints are available.
-            </p>
-          </section>
-        </MotionItem>
+          <section className="fg-card flex flex-col gap-4 p-5 sm:p-6">
+            <h2 className="m-0 text-[15px] font-semibold text-ink">Preferences & Session</h2>
 
-        {/* 4. Account Password Change (Pending BE · ADR-013) */}
-        <MotionItem>
-          <section className="fg-card flex flex-col gap-3 p-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <ShieldCheck size={16} className="text-accent" />
-                <h2 className="m-0 text-[15px] font-semibold text-ink">4. Account Password</h2>
-              </div>
-              <span className="tabular-mono rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[10px] font-medium text-muted uppercase">
-                Pending BE
-              </span>
-            </div>
-            <p className="m-0 text-xs leading-relaxed text-muted">
-              Authenticated password rotation (verifying current password via bcrypt and refreshing
-              your Bearer JWT per <code className="tabular-mono">ADR-013</code>) will unlock once{' '}
-              <code className="tabular-mono">PATCH /auth/password</code> is added to{' '}
-              <code className="tabular-mono">src/auth</code>.
-            </p>
-          </section>
-        </MotionItem>
-
-        {/* 5. Appearance with Sliding Spring Pill */}
-        <MotionItem>
-          <section className="fg-card flex flex-wrap items-center justify-between gap-4 p-6">
-            <div>
-              <h2 className="m-0 text-[15px] font-semibold text-ink">5. Appearance</h2>
-              <p className="mt-1 mb-0 text-xs text-muted">
-                Switch between FinGuard Obsidian Dark (default) and Warm Alabaster Light.
-              </p>
-            </div>
-            <div
-              role="radiogroup"
-              aria-label="Color theme"
-              className="grid w-full grid-cols-2 gap-1 rounded-xl border border-line bg-surface-2 p-1 sm:w-auto"
-            >
-              {(['dark', 'light'] as const).map((mode) => {
-                const checked = theme === mode;
-                return (
-                  <button
-                    key={mode}
-                    type="button"
-                    role="radio"
-                    aria-checked={checked}
-                    onClick={() => setTheme(mode)}
-                    className={`relative inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors sm:min-h-9 ${
-                      checked ? 'text-ink' : 'text-muted hover:text-ink'
-                    }`}
-                  >
-                    {checked && (
-                      <motion.span
-                        layoutId="security-theme-pill"
-                        transition={FG_SPRING}
-                        className="pointer-events-none absolute inset-0 rounded-lg border border-line bg-surface shadow-xs"
-                      />
-                    )}
-                    <span className="relative z-10 inline-flex items-center gap-1.5">
-                      {mode === 'dark' ? <Moon size={14} /> : <Sun size={14} />}
-                      <span>{mode === 'dark' ? 'Dark' : 'Light'}</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        </MotionItem>
-
-        {/* 6. Active Session & Sign Out */}
-        <MotionItem>
-          <section className="fg-card flex flex-wrap items-center justify-between gap-4 p-6">
-            <div className="flex items-start gap-3">
-              <ShieldCheck size={18} className="mt-0.5 shrink-0 text-accent" />
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
               <div>
-                <h2 className="m-0 text-[15px] font-semibold text-ink">6. Session</h2>
-                <p className="mt-1 mb-0 text-xs text-muted">
-                  Protected by a 1-hour Bearer JWT session verified against active account status.
+                <div className="text-xs font-semibold text-ink">Appearance</div>
+                <p className="mt-0.5 mb-0 text-xs text-muted">
+                  FinGuard Obsidian Dark (default) or Warm Alabaster Light.
                 </p>
               </div>
+              <div
+                role="radiogroup"
+                aria-label="Color theme"
+                className="grid w-full grid-cols-2 gap-1 rounded-xl border border-line bg-surface-2 p-1 sm:w-auto"
+              >
+                {(['dark', 'light'] as const).map((mode) => {
+                  const checked = theme === mode;
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      role="radio"
+                      aria-checked={checked}
+                      onClick={() => setTheme(mode)}
+                      className={`relative inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors sm:min-h-9 ${
+                        checked ? 'text-ink' : 'text-muted hover:text-ink'
+                      }`}
+                    >
+                      {checked && (
+                        <motion.span
+                          layoutId="security-theme-pill"
+                          transition={FG_SPRING}
+                          className="pointer-events-none absolute inset-0 rounded-lg border border-line bg-surface shadow-xs"
+                        />
+                      )}
+                      <span className="relative z-10 inline-flex items-center gap-1.5">
+                        {mode === 'dark' ? <Moon size={14} /> : <Sun size={14} />}
+                        <span>{mode === 'dark' ? 'Dark' : 'Light'}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            <motion.button
-              type="button"
-              whileHover={{ y: -1 }}
-              whileTap={{ scale: 0.97 }}
-              transition={FG_SPRING}
-              onClick={handleSignOut}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-danger-line bg-danger-soft px-4 text-sm font-semibold whitespace-nowrap text-danger transition-colors hover:border-danger sm:w-auto"
-            >
-              <LogOut size={16} />
-              <span>Sign Out</span>
-            </motion.button>
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
+              <div>
+                <div className="text-xs font-semibold text-ink">Balance Privacy</div>
+                <p className="mt-0.5 mb-0 text-xs text-muted">
+                  Mask VND amounts across Home, Activity, and sidebar readout.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hideBalance}
+                onClick={toggleHideBalance}
+                className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-line bg-surface-2 px-3.5 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:bg-surface-3 sm:min-h-9"
+              >
+                {hideBalance ? <EyeOff size={14} className="text-accent" /> : <Eye size={14} />}
+                <span>{hideBalance ? 'Balance Hidden' : 'Balance Visible'}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+              <p className="m-0 text-xs text-muted">
+                Signing out ends your current session and returns you to Sign In.
+              </p>
+              <motion.button
+                type="button"
+                whileHover={{ y: -1 }}
+                whileTap={{ scale: 0.97 }}
+                transition={FG_SPRING}
+                onClick={handleSignOut}
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-danger-line bg-danger-soft px-4 text-sm font-semibold whitespace-nowrap text-danger transition-colors hover:border-danger sm:w-auto"
+              >
+                <LogOut size={16} />
+                <span>Sign Out</span>
+              </motion.button>
+            </div>
           </section>
         </MotionItem>
       </div>

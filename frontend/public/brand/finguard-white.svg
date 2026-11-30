@@ -1,0 +1,11 @@
+<svg fill="#ffffff" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img"><title>FinGuard logo</title>
+  
+  <!-- Top ledger rail (exact 120° softened bevel) -->
+  <path fill="#ffffff" d="M 46 36 H 210 Q 222 36 217 47 L 207 64.32 Q 202 74 192 74 H 46 Q 36 74 36 64 V 46 Q 36 36 46 36 Z" />
+  <!-- Middle ledger rail -->
+  <path fill="#ffffff" d="M 46 109 H 170 Q 182 109 177 120 L 167 137.32 Q 162 147 152 147 H 46 Q 36 147 36 137 V 119 Q 36 109 46 109 Z" />
+  <!-- Lower-left F foundation -->
+  <path fill="#ffffff" d="M 46 182 H 100 Q 112 182 107 193 L 97 210.32 Q 92 220 82 220 H 46 Q 36 220 36 210 V 192 Q 36 182 46 182 Z" />
+  <!-- Lower-right bilateral return rail -->
+  <path fill="#ffffff" d="M 156 182 H 210 Q 220 182 220 192 V 210 Q 220 220 210 220 H 138 Q 126 220 131 209 L 141 191.68 Q 146 182 156 182 Z" />
+</svg>

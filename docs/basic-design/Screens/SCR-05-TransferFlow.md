@@ -10,7 +10,7 @@
 - **Optional Navigation State / Web Payment Link Query Params** (from `SCR-07` Scan-to-Pay, `SCR-02` Quick Send, `SCR-08` Send Again, or shareable URL `/transfer?walletId=<uuid>[&amount=<int>][&note=<uri>]` per `ADR-013`): resolves authoritative `{ walletId, fullName, email }` via `GET /transfers/recipient-lookup?walletId=...` and jumps directly to **Step 2 (Amount & Memo)** with any `amount`/`note` pre-filled as **editable** (`ADR-007`), immediately running inline balance and limit validation. When returning from a settled `SCR-04` shortfall top-up draft (`ADR-013`), restores `{ recipient, amount, note }` straight to **Step 3 (Review & Confirm)** with a newly minted `idempotencyKey`.
 - **Entry Guards**:
   - `AuthGuard`
-  - `ActiveWalletGuard` — if `wallet.status === 'FROZEN'`, render Frozen Wallet Lock View with **Back to Home** button.
+  - `ActiveWalletGuard` — if `wallet.status === 'FROZEN'`, render Frozen Wallet Lock View cleanly beneath the `← Home` header (no duplicate Back to Home button).
 - **Exit Guard**: While `phase === 'SUBMITTING'`, disable Back and rail/bottom nav clicks to avoid orphaned UI state during commit.
 
 ---
@@ -22,8 +22,7 @@ Centered single-column MoMo-style stepper (`max-width: 560px`) with subtle step 
 ### Step 1 — Select Recipient (`RECIPIENT`)
 | Component | Description |
 | :--- | :--- |
-| **Recipient Email Input + Verify Button** | Email field (`type="email"`, placeholder `recipient@example.com`) + **Find Recipient** button (also submits on Enter). |
-| **Scan QR Shortcut** | Secondary tonal button (`Scan FinGuard QR`) navigating to `SCR-07` (`/qr/scan`). |
+| **Recipient Email Input + Inline Scan QR Shortcut** | Email/Wallet ID field paired with a single contextual **Scan QR** icon button (`/qr/scan`) right beside the input (no duplicate `Scan QR` button in the page header). |
 | **Recent Recipients Strip** | Up to 6 unique recipients derived client-side from the user's recent `TRANSFER_OUT` entries (`GET /wallet/transactions?type=TRANSFER_OUT&limit=20`, keyed by `counterparty.walletId`). Clicking a chip triggers a fresh server lookup (`GET /transfers/recipient-lookup?walletId=...`) to confirm the recipient is still active. |
 | **Lookup Error Alert** | Inline `role="alert"` for `404 RECIPIENT_NOT_FOUND`, `400 SELF_TRANSFER_NOT_ALLOWED`, `422 RECIPIENT_UNAVAILABLE`, or `429 RATE_LIMIT_EXCEEDED`. |
 
@@ -31,10 +30,10 @@ Centered single-column MoMo-style stepper (`max-width: 560px`) with subtle step 
 | Component | Description |
 | :--- | :--- |
 | **Verified Recipient Card** | Compact elevated card showing initials avatar, verified **`fullName`** (bold), `email`, green/gold verified badge, and **Change** link back to Step 1. |
-| **Balance & Daily Limit Strip** | Displays `Available: 1,250,000 VND` and `Daily remaining: 99,500,000 VND` in `DM Mono`. |
+| **Funding Source & Daily Limit Strip** | MoMo-style funding source row (`FinGuard VND Wallet · Available: 1,250,000 VND · Fee: 0 VND`) paired with `Daily remaining: 99,500,000 VND` in `DM Mono`. |
 | **Amount Input + Quick Chips** | Large `DM Mono` integer VND input (`inputMode="numeric"`) + quick chips (`50,000`, `100,000`, `200,000`, `500,000`, `1,000,000` VND). |
 | **Insufficient Balance Callout** *(conditional)* | Appears inline when `enteredAmount > wallet.balance`: *"Insufficient balance (short by X VND)."* + **Top Up Wallet →** link (`/top-up?suggestedAmount=<shortfall>`). |
-| **Optional Memo Input** | Single-line / 2-line text input (`maxLength=140`, live counter `0/140`, placeholder `Add a note (optional)`). |
+| **Optional Memo Input + Quick Memo Pills** | Single-line / 2-line text input (`maxLength=140`, live counter `0/140`, placeholder `Add a note (optional)`) + MoMo-style 1-tap quick memo pills (`Lunch`, `Coffee`, `Split bill`, `Rent`) (`ADR-014`). |
 | **Continue to Review CTA** | Enabled only when amount is valid (`transferMin <= amount <= transferMaxPerTx`), `<= balance`, and `<= transferDailyRemaining`. |
 
 ### Step 3 — Review & Confirm (`REVIEW_CONFIRM`) + Optional PIN Modal (`PIN_CHALLENGE`)

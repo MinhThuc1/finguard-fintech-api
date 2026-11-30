@@ -15,6 +15,8 @@ Use **Matt Pocock's skill suite** (`.agents/skills/`) as the primary pipeline fo
 Use **`design-taste-frontend`** (`.agents/skills/design-taste-frontend/SKILL.md`) as the default design skill for all frontend, UI, prototyping, layout, styling, redesign, and visual polish tasks.
 
 - Matt Pocock's pipeline governs the research, spec, ticketing, and implementation flow; `design-taste-frontend` governs all UI/UX design decisions, component aesthetics, and visual verification during `prototype` and `implement`.
+- **Icon Styling Rule**: Never wrap icons in a rounded/bordered background box or pill container (no icon-in-a-box medallions). Always render icons directly as bare icons with crisp sizing and semantic color.
+- **Plain End-User Copy Rule**: Use only clear, friendly, end-user wording in all UI copy, labels, banners, tooltips, and empty states. Avoid technical/developer jargon (no `JWT`, `bcrypt`, `Swagger`, `OpenAPI`, `BigInt`, `ADR-XXX`, `URI`, `GET/POST/PATCH` endpoints, `src/*` module paths, or `BE Pending` labels) in user-facing text.
 
 ## Diagram Skill: Diagram Design (`diagram-design`)
 

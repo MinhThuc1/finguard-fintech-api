@@ -1,27 +1,26 @@
-# SCR-09: Security, Transaction PIN & Limits
+# SCR-09: Me / My Wallet (Profile, Limits & Security Center)
 
 > **Parent**: [Basic Design Index](../README.md) | **Screenflow**: [Screenflow.md](../Screenflow.md) | **API**: [ApiContracts.md §2.2 & §2.5](../ApiContracts.md#25-security--transaction-pin-module-srcsecurity--new-be-proposed)
-> **SRS Traceability**: `UC-03`, `UC-11` · `FR-SEC-01`–`04`, `FR-AUTH-06` · `ADR-003`, `ADR-006`
+> **SRS Traceability**: `UC-03`, `UC-11` · `FR-SEC-01`–`04`, `FR-AUTH-06` · `ADR-003`, `ADR-006`, `ADR-014`
 
 ---
 
 ## 1. Route & Access Guards
-- **Route**: `/security`
+- **Route**: `/me` (backward-compatible alias `/security`)
 - **Entry Guard**: `AuthGuard` (accessible regardless of `WalletStatus`).
 
 ---
 
 ## 2. Layout & UI Components
 
-Stacked settings cards (`max-width: 720px`):
+MoMo **`Tôi / Ví của tôi`** 4-block hub (`max-width: 760px`, `ADR-014`):
 
-| Card / Section | Components & Displayed Data |
+| Block / Section | Components & Displayed Data |
 | :--- | :--- |
-| **1. Account & Wallet Identity** | Displays `fullName`, `email`, `role` badge (`USER` / `ADMIN`), copyable `walletId` (`DM Mono`), `currency` (`VND`), and `wallet.status` pill (`ACTIVE` / `FROZEN`). If `role === 'ADMIN'`, includes a quick link button **Open Admin Console →** (`/admin`). |
-| **2. Transaction Limits Card** | Server-sourced read-only limits from `GET /wallet`: **Top-Up Limits** (`10,000 – 50,000,000 VND / order`), **P2P Per-Transfer Limit** (`1,000 – 20,000,000 VND`), and **Daily Outgoing Transfer Progress Bar** showing `transferDailyUsed` / `transferDailyLimit`, `transferDailyRemaining`, and reset timezone (`Asia/Ho_Chi_Minh`). |
-| **3. Optional 6-Digit Transaction PIN Card** | Status badge (`Enabled` vs. `Not Set — Optional`) + helper copy explaining that when enabled, your 6-digit PIN is required on every P2P transfer.<br/>• **When Disabled**: **Enable Transaction PIN** CTA opening Setup Form (`currentPassword`, `newPin` [6 digits], `confirmPin` [6 digits]).<br/>• **When Enabled**: **Change PIN** CTA (`currentPin`, `newPin`, `confirmPin`), **Forgot PIN? Reset with Password** CTA (`currentPassword`, `newPin`, `confirmPin` — clears any lockout per `ADR-011`), and **Disable PIN** CTA (`currentPassword` only — clears any lockout).<br/>• **When Locked (`pinLockedUntil > now`)**: Displays amber lockout banner with live countdown until unlock, disables **Change PIN**, and keeps **Reset with Password** and **Disable PIN** available so forgotten PINs never cause permanent lockout. |
-| **4. Account Password Card** *(`ADR-013`, `[NEW-BE-PROPOSED]`)* | **Change Account Password** expander/form (`currentPassword`, `newPassword` with live 5-rule strength checklist matching `RegisterDto`, `confirmNewPassword`). Calls `PATCH /auth/password` and updates stored Bearer JWT without forcing logout. |
-| **5. Appearance & Session Card** | Dark (default) / Light theme selector (`finguard-theme`, `ADR-012`), active session note (*"Protected by 1-hour Bearer JWT session"*), and full-width tonal danger **Sign Out** button. |
+| **Block 1 · Profile Identity Hero Card** | Initials avatar, `fullName`, `email`, `ACTIVE`/`FROZEN` + `USER`/`ADMIN` badges, copyable `Wallet ID` (`DM Mono`), and a prominent **1-Tap My QR** button (`/qr/receive`) — matching MoMo's profile header shortcut. If `role === 'ADMIN'`, includes a quick link button **Open Admin Console →** (`/admin`). |
+| **Block 2 · My Wallet & VND Limits Card** | Live VND balance summary (respecting `hideBalance`), funding channel (`SePay VietQR / VA`), and server-sourced limits from `GET /wallet`: **Top-Up Bounds** (`10,000 – 50,000,000 VND / order`), **P2P Per-Transfer Limit** (`1,000 – 20,000,000 VND`), and **Daily Outgoing Transfer Progress Bar** (`transferDailyUsed` / `transferDailyLimit`, reset `Asia/Ho_Chi_Minh`). |
+| **Block 3 · Security Center (`Trung tâm Bảo mật`)** | Unified security posture checklist & controls:<br/>• **Password Hash & Active-User Guard**: Active verification status + **Change Account Password** expander/form (`PATCH /auth/password`, `ADR-013`).<br/>• **Live JWT Session Monitor**: Shows live remaining time on the 1-hour Bearer JWT session.<br/>• **Optional 6-Digit Transaction PIN**: Status badge (`Enabled` vs. `Not Set — Optional`) with Setup (`currentPassword`, `newPin`, `confirmPin`), Change (`currentPin`, `newPin`, `confirmPin`), **Forgot PIN? Reset with Password** (`ADR-011`), Disable (`currentPassword`), and Lockout Countdown (`pinLockedUntil > now`) states. |
+| **Block 4 · Preferences & Session Card** | Dark (default) / Light theme sliding selector (`finguard-theme`, `ADR-012`), **Hide Balance on Home** privacy toggle (`finguard-hide-balance`), and tonal danger **Sign Out** button. |
 
 ---
 
