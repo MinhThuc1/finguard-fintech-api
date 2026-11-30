@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 1040 468" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="finguard-topup-state-title finguard-topup-state-desc" id="d-03-sepay-topup-lifecycle-root">
+        <title id="finguard-topup-state-title">SePay Top-Up Payment State Machine</title>
+        <desc id="finguard-topup-state-desc">Finite state machine for FinGuard SePay top-up orders moving from CREATED to FAILED or PENDING, with 4-second polling and terminal transitions to PAID, CANCELLED, or EXPIRED.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #d-03-sepay-topup-lifecycle-root { --color-paper:   #0c0a08;
+      --color-paper-2: #181512;
+      --color-ink:     #ffffff;
+      --color-muted:   #aaa49e;
+      --color-soft:    #918a83;
+      --color-accent:  #c9a45a;
+      --color-link:    #79a8e6;
+      --font-sans:     'Instrument Sans', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', Georgia, serif;
+      --font-mono:     'DM Mono', ui-monospace, monospace; }
+      #d-03-sepay-topup-lifecycle-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #d-03-sepay-topup-lifecycle-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#d-03-sepay-topup-lifecycle-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="d-03-sepay-topup-lifecycle-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#aaa49e"/></marker>
+          <marker id="d-03-sepay-topup-lifecycle-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#c9a45a"/></marker>
+          <marker id="d-03-sepay-topup-lifecycle-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#79a8e6"/></marker>
+        </defs>
+
+        <!-- Background -->
+        <rect width="100%" height="100%" fill="#0c0a08"/>
+
+        <!-- Transitions (drawn before states) -->
+        <!-- Start -> CREATED -->
+        <line x1="60" y1="184" x2="100" y2="184" stroke="#aaa49e" stroke-width="1.2" marker-end="url(#d-03-sepay-topup-lifecycle-arrow)"/>
+
+        <!-- CREATED -> PENDING -->
+        <line x1="252" y1="184" x2="348" y2="184" stroke="#79a8e6" stroke-width="1.2" marker-end="url(#d-03-sepay-topup-lifecycle-arrow-link)"/>
+        <rect x="264" y="164" width="76" height="12" rx="2" fill="#0c0a08"/>
+        <text x="302" y="173" fill="#79a8e6" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SEPAY VA OK</text>
+
+        <!-- CREATED -> FAILED (502 upstream) -->
+        <line x1="176" y1="216" x2="176" y2="288" stroke="#aaa49e" stroke-width="1.2" marker-end="url(#d-03-sepay-topup-lifecycle-arrow)"/>
+        <rect x="188" y="246" width="84" height="12" rx="2" fill="#0c0a08"/>
+        <text x="230" y="255" fill="#918a83" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">502 UPSTREAM</text>
+
+        <!-- FAILED -> End dot -->
+        <line x1="252" y1="324" x2="300" y2="324" stroke="#aaa49e" stroke-width="1" marker-end="url(#d-03-sepay-topup-lifecycle-arrow)"/>
+
+        <!-- PENDING self-loop (4s polling) -->
+        <path d="M 412,152 V 104 Q 412,96 420,96 H 468 Q 476,96 476,104 V 148" fill="none" stroke="#79a8e6" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#d-03-sepay-topup-lifecycle-arrow-link)"/>
+        <rect x="392" y="76" width="104" height="12" rx="2" fill="#0c0a08"/>
+        <text x="444" y="85" fill="#79a8e6" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">POLL 4S / CHECK</text>
+
+        <!-- PENDING -> PAID (focal gold: HMAC webhook) -->
+        <path d="M 536,168 H 584 Q 592,168 592,160 V 88 Q 592,80 600,80 H 684" fill="none" stroke="#c9a45a" stroke-width="1.2" marker-end="url(#d-03-sepay-topup-lifecycle-arrow-accent)"/>
+        <rect x="596" y="60" width="84" height="12" rx="2" fill="#0c0a08"/>
+        <text x="638" y="69" fill="#c9a45a" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">HMAC WEBHOOK</text>
+
+        <!-- PENDING -> CANCELLED -->
+        <line x1="536" y1="184" x2="684" y2="184" stroke="#aaa49e" stroke-width="1.2" marker-end="url(#d-03-sepay-topup-lifecycle-arrow)"/>
+        <rect x="600" y="164" width="80" height="12" rx="2" fill="#0c0a08"/>
+        <text x="640" y="173" fill="#918a83" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">POST /CANCEL</text>
+
+        <!-- PENDING -> EXPIRED -->
+        <path d="M 536,200 H 584 Q 592,200 592,208 V 300 Q 592,308 600,308 H 684" fill="none" stroke="#aaa49e" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#d-03-sepay-topup-lifecycle-arrow)"/>
+        <rect x="596" y="288" width="84" height="12" rx="2" fill="#0c0a08"/>
+        <text x="638" y="297" fill="#918a83" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">NOW &gt; EXPIRES</text>
+
+        <!-- Terminal States -> End Ringed Dots -->
+        <line x1="904" y1="80" x2="948" y2="80" stroke="#c9a45a" stroke-width="1.2" marker-end="url(#d-03-sepay-topup-lifecycle-arrow-accent)"/>
+        <line x1="904" y1="184" x2="948" y2="184" stroke="#aaa49e" stroke-width="1" marker-end="url(#d-03-sepay-topup-lifecycle-arrow)"/>
+        <line x1="904" y1="308" x2="948" y2="308" stroke="#aaa49e" stroke-width="1" marker-end="url(#d-03-sepay-topup-lifecycle-arrow)"/>
+
+        <!-- Start Dot -->
+        <circle cx="52" cy="184" r="6" fill="#ffffff"/>
+
+        <!-- State 1: CREATED -->
+        <rect x="104" y="152" width="148" height="64" rx="8" fill="#0c0a08"/>
+        <rect x="104" y="152" width="148" height="64" rx="8" fill="#181512" stroke="#ffffff" stroke-width="1"/>
+        <text x="178" y="182" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">CREATED</text>
+        <text x="178" y="198" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">Idempotent Draft</text>
+
+        <!-- State 2: PENDING -->
+        <rect x="352" y="152" width="184" height="64" rx="8" fill="#0c0a08"/>
+        <rect x="352" y="152" width="184" height="64" rx="8" fill="#181512" stroke="#ffffff" stroke-width="1.2"/>
+        <text x="444" y="182" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">PENDING</text>
+        <text x="444" y="198" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">VA + VietQR · Countdown</text>
+
+        <!-- State 3: FAILED -->
+        <rect x="104" y="292" width="148" height="64" rx="8" fill="#0c0a08"/>
+        <rect x="104" y="292" width="148" height="64" rx="8" fill="#ffffff" stroke="#ffffff" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.32"/>
+        <text x="178" y="322" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">FAILED</text>
+        <text x="178" y="338" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">Retry Mints New Key</text>
+
+        <!-- End Dot for FAILED -->
+        <circle cx="316" cy="324" r="8" fill="#0c0a08" stroke="#aaa49e" stroke-width="1.2"/>
+        <circle cx="316" cy="324" r="4" fill="#aaa49e"/>
+
+        <!-- State 4: PAID (Focal Gold) -->
+        <rect x="688" y="48" width="216" height="64" rx="8" fill="#0c0a08"/>
+        <rect x="688" y="48" width="216" height="64" rx="8" fill="#c9a45a" stroke="#c9a45a" stroke-width="1.2" fill-opacity="0.12"/>
+        <text x="796" y="78" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">PAID</text>
+        <text x="796" y="94" fill="#c9a45a" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">Atomic Credit + TOP_UP Ledger</text>
+
+        <!-- State 5: CANCELLED -->
+        <rect x="688" y="152" width="216" height="64" rx="8" fill="#0c0a08"/>
+        <rect x="688" y="152" width="216" height="64" rx="8" fill="#181512" stroke="#aaa49e" stroke-width="1"/>
+        <text x="796" y="182" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">CANCELLED</text>
+        <text x="796" y="198" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">User Cancelled · No Credit</text>
+
+        <!-- State 6: EXPIRED -->
+        <rect x="688" y="276" width="216" height="64" rx="8" fill="#0c0a08"/>
+        <rect x="688" y="276" width="216" height="64" rx="8" fill="#ffffff" stroke="#ffffff" stroke-width="1" fill-opacity="0.03" stroke-opacity="0.32"/>
+        <text x="796" y="306" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">EXPIRED</text>
+        <text x="796" y="322" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">Do Not Transfer to VA</text>
+
+        <!-- Terminal End Ringed Dots -->
+        <circle cx="964" cy="80" r="8" fill="#0c0a08" stroke="#c9a45a" stroke-width="1.2"/>
+        <circle cx="964" cy="80" r="4" fill="#c9a45a"/>
+
+        <circle cx="964" cy="184" r="8" fill="#0c0a08" stroke="#aaa49e" stroke-width="1.2"/>
+        <circle cx="964" cy="184" r="4" fill="#aaa49e"/>
+
+        <circle cx="964" cy="308" r="8" fill="#0c0a08" stroke="#aaa49e" stroke-width="1.2"/>
+        <circle cx="964" cy="308" r="4" fill="#aaa49e"/>
+
+        <!-- Editorial Callout (Webhook vs Cancel Race) -->
+        <text x="352" y="308" fill="#c9a45a" font-size="13" font-style="italic" font-family="'Instrument Serif', Georgia, serif">Webhook vs. Cancel race:</text>
+        <text x="352" y="326" fill="#aaa49e" font-size="13" font-style="italic" font-family="'Instrument Serif', Georgia, serif">if PAID commits first, /cancel</text>
+        <text x="352" y="344" fill="#aaa49e" font-size="13" font-style="italic" font-family="'Instrument Serif', Georgia, serif">returns 409 + PAID receipt.</text>
+
+        <!-- Legend Strip -->
+        <line x1="32" y1="400" x2="1008" y2="400" stroke="#ffffff" stroke-width="0.8" stroke-opacity="0.12"/>
+        <text x="32" y="424" fill="#aaa49e" font-size="8" font-family="'DM Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <circle cx="120" cy="420" r="5" fill="#ffffff"/>
+        <text x="136" y="424" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace">Start</text>
+
+        <circle cx="204" cy="420" r="7" fill="#0c0a08" stroke="#aaa49e" stroke-width="1.2"/>
+        <circle cx="204" cy="420" r="3.5" fill="#aaa49e"/>
+        <text x="220" y="424" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace">Terminal State</text>
+
+        <rect x="348" y="414" width="12" height="12" rx="3" fill="#c9a45a" stroke="#c9a45a" stroke-width="1" fill-opacity="0.12"/>
+        <text x="368" y="424" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace">Settled Credit (PAID)</text>
+
+        <line x1="532" y1="420" x2="560" y2="420" stroke="#79a8e6" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#d-03-sepay-topup-lifecycle-arrow-link)"/>
+        <text x="572" y="424" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace">HTTP Polling / Lazy Expiry</text>
+      </svg>

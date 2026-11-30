@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Atomic P2P Transfer &amp; Idempotent Retry Sequence</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Instrument+Sans:wght@400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #0c0a08;
+      --color-paper-2: #181512;
+      --color-ink:     #ffffff;
+      --color-muted:   #aaa49e;
+      --color-soft:    #918a83;
+      --color-accent:  #c9a45a;
+      --color-link:    #79a8e6;
+      --font-sans:     'Instrument Sans', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', Georgia, serif;
+      --font-mono:     'DM Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2.5rem 2rem;
+    }
+    .frame { max-width: 1120px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.45rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.2vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.01em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.25rem;
+    }
+    svg { width: 100%; min-width: 1040px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Sequence · ApiContracts v1.0 · POST /transfers</p>
+    <h1>Atomic P2P Wallet Transfer, Row Locking &amp; Idempotent Retry</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1040 624" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="finguard-transfer-seq-title finguard-transfer-seq-desc">
+        <title id="finguard-transfer-seq-title">Atomic P2P Transfer and Idempotent Retry Sequence</title>
+        <desc id="finguard-transfer-seq-desc">Sequence diagram showing recipient lookup, transfer submission with UUID idempotency key and optional PIN, sorted PostgreSQL row locking, paired immutable ledger inserts, and safe retry handling.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#aaa49e"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#c9a45a"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#79a8e6"/></marker>
+        </defs>
+
+        <!-- Background -->
+        <rect width="100%" height="100%" fill="#0c0a08"/>
+
+        <!-- Combined Fragment Frame: ALT (drawn behind messages & activations) -->
+        <rect x="116" y="268" width="808" height="260" rx="4" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+        <rect x="116" y="268" width="44" height="16" rx="2" fill="#0c0a08" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+        <text x="138" y="279" fill="#aaa49e" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.12em">ALT</text>
+        <text x="172" y="280" fill="#c9a45a" font-size="8" font-family="'DM Mono', ui-monospace, monospace" letter-spacing="0.04em">[valid, active &amp; funded]</text>
+
+        <!-- ALT Region Divider -->
+        <line x1="124" y1="436" x2="916" y2="436" stroke="rgba(255,255,255,0.20)" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="152" y="440" width="160" height="16" rx="2" fill="#0c0a08"/>
+        <text x="160" y="451" fill="#aaa49e" font-size="8" font-family="'DM Mono', ui-monospace, monospace" letter-spacing="0.04em">[4xx reject or timeout]</text>
+
+        <!-- Lifelines -->
+        <line x1="140" y1="84" x2="140" y2="544" stroke="rgba(255,255,255,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="400" y1="84" x2="400" y2="544" stroke="rgba(255,255,255,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="660" y1="84" x2="660" y2="544" stroke="rgba(255,255,255,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+        <line x1="900" y1="84" x2="900" y2="544" stroke="rgba(255,255,255,0.20)" stroke-width="1" stroke-dasharray="3,3"/>
+
+        <!-- Activation Bars -->
+        <rect x="396" y="112" width="8" height="44" fill="rgba(255,255,255,0.08)" stroke="#aaa49e" stroke-width="0.8"/>
+        <rect x="396" y="192" width="8" height="236" fill="rgba(255,255,255,0.08)" stroke="#aaa49e" stroke-width="0.8"/>
+        <rect x="656" y="308" width="8" height="92" fill="rgba(255,255,255,0.08)" stroke="#aaa49e" stroke-width="0.8"/>
+        <rect x="896" y="376" width="8" height="28" fill="rgba(201,164,90,0.16)" stroke="#c9a45a" stroke-width="0.8"/>
+
+        <!-- Messages -->
+        <!-- 1. Lookup request -->
+        <line x1="144" y1="120" x2="392" y2="120" stroke="#79a8e6" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <rect x="216" y="100" width="108" height="12" rx="2" fill="#0c0a08"/>
+        <text x="270" y="109" fill="#79a8e6" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">GET /LOOKUP</text>
+
+        <!-- 2. Lookup response -->
+        <line x1="396" y1="152" x2="148" y2="152" stroke="#aaa49e" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="212" y="132" width="116" height="12" rx="2" fill="#0c0a08"/>
+        <text x="270" y="141" fill="#918a83" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">200 FULLNAME</text>
+
+        <!-- 3. POST /transfers -->
+        <line x1="144" y1="196" x2="392" y2="196" stroke="#79a8e6" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <rect x="208" y="176" width="124" height="12" rx="2" fill="#0c0a08"/>
+        <text x="270" y="185" fill="#79a8e6" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">POST /TRANSFERS</text>
+
+        <!-- 4. Self-call on API: Verify Idempotency + PIN -->
+        <path d="M 404,212 H 440 Q 448,212 448,220 V 236 Q 448,244 440,244 H 408" fill="none" stroke="#aaa49e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="460" y="222" width="112" height="12" rx="2" fill="#0c0a08"/>
+        <text x="516" y="231" fill="#918a83" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">IDEM KEY + PIN</text>
+
+        <!-- Region 1: Atomic Transfer Commit -->
+        <!-- 5. Row Lock -->
+        <line x1="404" y1="316" x2="652" y2="316" stroke="#aaa49e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="468" y="296" width="124" height="12" rx="2" fill="#0c0a08"/>
+        <text x="530" y="305" fill="#918a83" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">LOCK SORTED ID</text>
+
+        <!-- 6. Debit / Credit -->
+        <line x1="404" y1="352" x2="652" y2="352" stroke="#aaa49e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="472" y="332" width="116" height="12" rx="2" fill="#0c0a08"/>
+        <text x="530" y="341" fill="#918a83" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">DEBIT + CREDIT</text>
+
+        <!-- 7. Append Immutable Ledger -->
+        <line x1="664" y1="384" x2="892" y2="384" stroke="#aaa49e" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <rect x="720" y="364" width="116" height="12" rx="2" fill="#0c0a08"/>
+        <text x="778" y="373" fill="#918a83" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">OUT + IN ROWS</text>
+
+        <!-- 8. Headline Success Response (Gold Accent!) -->
+        <line x1="396" y1="416" x2="148" y2="416" stroke="#c9a45a" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <rect x="208" y="396" width="124" height="12" rx="2" fill="#0c0a08"/>
+        <text x="270" y="405" fill="#c9a45a" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">201 COMPLETED</text>
+
+        <!-- Region 2: Pre-Flight 4xx / Safe Retry -->
+        <!-- 9. 4xx Reject (No Transfer Row) -->
+        <line x1="396" y1="480" x2="148" y2="480" stroke="#aaa49e" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <rect x="208" y="460" width="124" height="12" rx="2" fill="#0c0a08"/>
+        <text x="270" y="469" fill="#918a83" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">4XX NO DB ROW</text>
+
+        <!-- 10. Timeout Safe Retry (Same Idempotency Key) -->
+        <line x1="144" y1="516" x2="392" y2="516" stroke="#79a8e6" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow-link)"/>
+        <rect x="208" y="496" width="124" height="12" rx="2" fill="#0c0a08"/>
+        <text x="270" y="505" fill="#79a8e6" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">RETRY SAME KEY</text>
+
+        <!-- Actor Boxes (drawn last at top) -->
+        <!-- Actor 1: FinGuard Web -->
+        <rect x="52" y="28" width="176" height="56" rx="6" fill="#0c0a08"/>
+        <rect x="52" y="28" width="176" height="56" rx="6" fill="#181512" stroke="#ffffff" stroke-width="1"/>
+        <text x="140" y="54" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">FinGuard Web</text>
+        <text x="140" y="70" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">SCR-05 · Transfer UI</text>
+
+        <!-- Actor 2: Transfers API -->
+        <rect x="312" y="28" width="176" height="56" rx="6" fill="#0c0a08"/>
+        <rect x="312" y="28" width="176" height="56" rx="6" fill="rgba(201,164,90,0.12)" stroke="#c9a45a" stroke-width="1.2"/>
+        <text x="400" y="54" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">Transfers API</text>
+        <text x="400" y="70" fill="#c9a45a" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">NestJS · Idempotent</text>
+
+        <!-- Actor 3: PostgreSQL Wallets -->
+        <rect x="572" y="28" width="176" height="56" rx="6" fill="#0c0a08"/>
+        <rect x="572" y="28" width="176" height="56" rx="6" fill="rgba(255,255,255,0.05)" stroke="#aaa49e" stroke-width="1"/>
+        <text x="660" y="54" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">PostgreSQL Wallets</text>
+        <text x="660" y="70" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">SELECT FOR UPDATE</text>
+
+        <!-- Actor 4: Wallet Ledger -->
+        <rect x="812" y="28" width="176" height="56" rx="6" fill="#0c0a08"/>
+        <rect x="812" y="28" width="176" height="56" rx="6" fill="rgba(255,255,255,0.05)" stroke="#aaa49e" stroke-width="1"/>
+        <text x="900" y="54" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">Wallet Ledger</text>
+        <text x="900" y="70" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">Immutable BigInt Rows</text>
+
+        <!-- Legend Strip -->
+        <line x1="32" y1="564" x2="1008" y2="564" stroke="rgba(255,255,255,0.12)" stroke-width="0.8"/>
+        <text x="32" y="588" fill="#aaa49e" font-size="8" font-family="'DM Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <line x1="112" y1="584" x2="140" y2="584" stroke="#79a8e6" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="152" y="588" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace">HTTP Request</text>
+
+        <line x1="276" y1="584" x2="304" y2="584" stroke="#aaa49e" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="316" y="588" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace">Sync Return / Error</text>
+
+        <line x1="484" y1="584" x2="512" y2="584" stroke="#c9a45a" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <text x="524" y="588" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace">Headline Commit (201)</text>
+
+        <rect x="708" y="578" width="8" height="12" fill="rgba(255,255,255,0.08)" stroke="#aaa49e" stroke-width="0.8"/>
+        <text x="724" y="588" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace">Active Control / TX Lock</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

@@ -18,8 +18,10 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401 && !error.config?.url?.includes('/auth/')) {
-      useAuthStore.getState().clearSession();
+    const url = error.config?.url ?? '';
+    const isAuthMutation = url.includes('/auth/login') || url.includes('/auth/register');
+    if (error.response?.status === 401 && !isAuthMutation) {
+      useAuthStore.getState().clearSession(true);
     }
     return Promise.reject(error);
   },

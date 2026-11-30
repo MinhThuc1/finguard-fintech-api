@@ -8,3 +8,5 @@ coverage/
 *.tsbuildinfo
 .DS_Store
 .taste-skill/
+.agents/
+/scrap/

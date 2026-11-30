@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 1040 624" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="finguard-screenflow-title finguard-screenflow-desc" id="d-02-wallet-screenflow-root">
+        <title id="finguard-screenflow-title">FinGuard Wallet Application Screenflow</title>
+        <desc id="finguard-screenflow-desc">Navigation flowchart from Auth through JWT AuthGuard into Wallet Home, branching across Read-Only screens, ActiveWallet-guarded Top-Up and P2P Transfer flows, Frozen read-only lock, and Admin Console.</desc>
+        <defs>
+      <style>@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500;600&amp;family=Noto+Serif:ital@0;1&amp;family=Noto+Sans+KR:wght@400;500;600&amp;family=Noto+Serif+KR:wght@400&amp;family=Noto+Sans+TC:wght@400;500;600&amp;family=Noto+Serif+TC:wght@400&amp;display=swap');
+      #d-02-wallet-screenflow-root { --color-paper:   #0c0a08;
+      --color-paper-2: #181512;
+      --color-ink:     #ffffff;
+      --color-muted:   #aaa49e;
+      --color-soft:    #918a83;
+      --color-accent:  #c9a45a;
+      --color-link:    #79a8e6;
+      --font-sans:     'Instrument Sans', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', Georgia, serif;
+      --font-mono:     'DM Mono', ui-monospace, monospace; }
+      #d-02-wallet-screenflow-root { font-family: var(--font-sans); color: var(--color-ink); }
+      #d-02-wallet-screenflow-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#d-02-wallet-screenflow-root .diagram-container { overflow-x: visible; }
+}</style>
+          <marker id="d-02-wallet-screenflow-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#aaa49e"/></marker>
+          <marker id="d-02-wallet-screenflow-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#c9a45a"/></marker>
+          <marker id="d-02-wallet-screenflow-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#79a8e6"/></marker>
+        </defs>
+
+        <!-- Background -->
+        <rect width="100%" height="100%" fill="#0c0a08"/>
+
+        <!-- Arrows (drawn before shapes) -->
+        <!-- 1. SCR-01 Auth -> AuthGuard? -->
+        <line x1="520" y1="84" x2="520" y2="128" stroke="#aaa49e" stroke-width="1.2" marker-end="url(#d-02-wallet-screenflow-arrow)"/>
+        <rect x="532" y="100" width="84" height="12" rx="2" fill="#0c0a08"/>
+        <text x="574" y="109" fill="#918a83" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">GET /AUTH/ME</text>
+
+        <!-- 2. AuthGuard? NO (401) -> loop back left into SCR-01 Auth -->
+        <path d="M 424,164 H 320 Q 312,164 312,156 V 68 Q 312,60 320,60 H 404" fill="none" stroke="#aaa49e" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#d-02-wallet-screenflow-arrow)"/>
+        <rect x="208" y="106" width="92" height="12" rx="2" fill="#0c0a08"/>
+        <text x="254" y="115" fill="#918a83" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">NO · 401 EXP</text>
+
+        <!-- 3. AuthGuard? YES -> SCR-02 Wallet Home (focal accent path) -->
+        <line x1="520" y1="196" x2="520" y2="236" stroke="#c9a45a" stroke-width="1.2" marker-end="url(#d-02-wallet-screenflow-arrow-accent)"/>
+        <rect x="532" y="210" width="80" height="12" rx="2" fill="#0c0a08"/>
+        <text x="572" y="219" fill="#c9a45a" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">YES · ACTIVE</text>
+
+        <!-- 4. SCR-02 Home -> SCR-06/08/09 Read-Only Suite (left edge -> down into top) -->
+        <path d="M 400,272 H 156 Q 148,272 148,280 V 352" fill="none" stroke="#aaa49e" stroke-width="1.2" marker-end="url(#d-02-wallet-screenflow-arrow)"/>
+        <rect x="200" y="252" width="92" height="12" rx="2" fill="#0c0a08"/>
+        <text x="246" y="261" fill="#918a83" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ALWAYS OPEN</text>
+
+        <!-- 5. SCR-02 Home -> Wallet Active? decision diamond -->
+        <line x1="520" y1="304" x2="520" y2="352" stroke="#c9a45a" stroke-width="1.2" marker-end="url(#d-02-wallet-screenflow-arrow-accent)"/>
+        <rect x="532" y="322" width="84" height="12" rx="2" fill="#0c0a08"/>
+        <text x="574" y="331" fill="#c9a45a" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">MONEY ACTION</text>
+
+        <!-- 6. SCR-02 Home -> SCR-10 Admin Console (right edge -> down into top, ADMIN only) -->
+        <path d="M 640,272 H 884 Q 892,272 892,280 V 352" fill="none" stroke="#79a8e6" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#d-02-wallet-screenflow-arrow-link)"/>
+        <rect x="748" y="252" width="92" height="12" rx="2" fill="#0c0a08"/>
+        <text x="794" y="261" fill="#79a4e6" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ROLE = ADMIN</text>
+
+        <!-- 7. Wallet Active? NO (FROZEN) -> Frozen Lock State -->
+        <path d="M 424,388 H 284 Q 276,388 276,396 V 496 Q 276,504 268,504 H 260" fill="none" stroke="#aaa49e" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#d-02-wallet-screenflow-arrow)"/>
+        <rect x="292" y="368" width="96" height="12" rx="2" fill="#0c0a08"/>
+        <text x="340" y="377" fill="#918a83" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">NO · FROZEN</text>
+
+        <!-- 8. Wallet Active? YES -> SCR-03/04 Top-Up (left split below diamond) -->
+        <path d="M 508,416 V 440 Q 508,448 500,448 H 408 Q 400,448 400,456 V 472" fill="none" stroke="#c9a45a" stroke-width="1.2" marker-end="url(#d-02-wallet-screenflow-arrow-accent)"/>
+        <rect x="404" y="428" width="76" height="12" rx="2" fill="#0c0a08"/>
+        <text x="442" y="437" fill="#c9a45a" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">YES · TOPUP</text>
+
+        <!-- 9. Wallet Active? YES -> SCR-05/07 P2P Transfer (right split below diamond) -->
+        <path d="M 532,416 V 440 Q 532,448 540,448 H 640 Q 648,448 648,456 V 472" fill="none" stroke="#c9a45a" stroke-width="1.2" marker-end="url(#d-02-wallet-screenflow-arrow-accent)"/>
+        <rect x="560" y="428" width="84" height="12" rx="2" fill="#0c0a08"/>
+        <text x="602" y="437" fill="#c9a45a" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">YES · SEND</text>
+
+        <!-- 10. Transfer Insufficient Balance -> Top-Up shortcut -->
+        <line x1="544" y1="504" x2="508" y2="504" stroke="#79a8e6" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#d-02-wallet-screenflow-arrow-link)"/>
+
+        <!-- Shapes (drawn after arrows) -->
+        <!-- Node 1: Start Oval — SCR-01 Auth -->
+        <rect x="408" y="36" width="224" height="48" rx="24" fill="#0c0a08"/>
+        <rect x="408" y="36" width="224" height="48" rx="24" fill="#aaa49e" stroke="#ffffff" stroke-width="1" fill-opacity="0.10"/>
+        <text x="520" y="58" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">SCR-01 · Auth</text>
+        <text x="520" y="72" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">/auth · Sign In &amp; Register</text>
+
+        <!-- Node 2: Decision Diamond — AuthGuard? -->
+        <polygon points="520,132 616,164 520,196 424,164" fill="#0c0a08"/>
+        <polygon points="520,132 616,164 520,196 424,164" fill="#181512" stroke="#ffffff" stroke-width="1"/>
+        <text x="520" y="162" fill="#ffffff" font-size="11" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">AuthGuard?</text>
+        <text x="520" y="175" fill="#aaa49e" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">JWT + ACTIVE</text>
+
+        <!-- Node 3: Focal Hub — SCR-02 Wallet Home -->
+        <rect x="400" y="240" width="240" height="64" rx="6" fill="#0c0a08"/>
+        <rect x="400" y="240" width="240" height="64" rx="6" fill="#c9a45a" stroke="#c9a45a" stroke-width="1.2" fill-opacity="0.12"/>
+        <rect x="408" y="246" width="44" height="12" rx="2" fill="none" stroke="#c9a45a" stroke-width="0.8" stroke-opacity="0.65"/>
+        <text x="430" y="255" fill="#c9a45a" font-size="7" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">HUB</text>
+        <text x="520" y="274" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">SCR-02 · Wallet Home</text>
+        <text x="520" y="290" fill="#c9a45a" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">/ · Balance · Quick Actions</text>
+
+        <!-- Node 4: Read-Only Screens (SCR-06, 08, 09) -->
+        <rect x="40" y="356" width="216" height="64" rx="6" fill="#0c0a08"/>
+        <rect x="40" y="356" width="216" height="64" rx="6" fill="#181512" stroke="#ffffff" stroke-width="1"/>
+        <rect x="48" y="362" width="60" height="12" rx="2" fill="none" stroke="#ffffff" stroke-width="0.8" stroke-opacity="0.40"/>
+        <text x="78" y="371" fill="#aaa49e" font-size="7" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">READ-SAFE</text>
+        <text x="148" y="390" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">SCR-06 · 08 · 09</text>
+        <text x="148" y="406" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">My QR · Activity · Security</text>
+
+        <!-- Node 5: Decision Diamond — Wallet Active? -->
+        <polygon points="520,356 616,388 520,420 424,388" fill="#0c0a08"/>
+        <polygon points="520,356 616,388 520,420 424,388" fill="#181512" stroke="#c9a45a" stroke-width="1.2"/>
+        <text x="520" y="386" fill="#ffffff" font-size="11" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">Wallet Active?</text>
+        <text x="520" y="399" fill="#c9a45a" font-size="8" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">GET /WALLET</text>
+
+        <!-- Node 6: Admin Console (SCR-10) -->
+        <rect x="784" y="356" width="216" height="64" rx="6" fill="#0c0a08"/>
+        <rect x="784" y="356" width="216" height="64" rx="6" fill="#c9a45a" stroke="#c9a45a" stroke-width="1" stroke-dasharray="4,4" fill-opacity="0.05" stroke-opacity="0.55"/>
+        <rect x="792" y="362" width="44" height="12" rx="2" fill="none" stroke="#c9a45a" stroke-width="0.8" stroke-opacity="0.55"/>
+        <text x="814" y="371" fill="#c9a45a" font-size="7" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ADMIN</text>
+        <text x="892" y="390" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">SCR-10 · Admin Console</text>
+        <text x="892" y="406" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">/admin · Freeze · Audit</text>
+
+        <!-- Node 7: Frozen Lock View -->
+        <rect x="40" y="476" width="216" height="56" rx="6" fill="#0c0a08"/>
+        <rect x="40" y="476" width="216" height="56" rx="6" fill="#ffffff" stroke="#ffffff" stroke-width="1" stroke-dasharray="4,3" fill-opacity="0.03" stroke-opacity="0.28"/>
+        <text x="148" y="502" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">Frozen Wallet Lock</text>
+        <text x="148" y="518" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">403 · Read-Only Banner</text>
+
+        <!-- Node 8: SCR-03 & SCR-04 Top-Up -->
+        <rect x="296" y="476" width="208" height="56" rx="6" fill="#0c0a08"/>
+        <rect x="296" y="476" width="208" height="56" rx="6" fill="#181512" stroke="#ffffff" stroke-width="1"/>
+        <text x="400" y="502" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">SCR-03 &amp; 04 · Top-Up</text>
+        <text x="400" y="518" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">/top-up · SePay VA &amp; Poll</text>
+
+        <!-- Node 9: SCR-05 & SCR-07 P2P Transfer -->
+        <rect x="544" y="476" width="208" height="56" rx="6" fill="#0c0a08"/>
+        <rect x="544" y="476" width="208" height="56" rx="6" fill="#181512" stroke="#ffffff" stroke-width="1"/>
+        <text x="648" y="502" fill="#ffffff" font-size="12" font-weight="600" font-family="'Instrument Sans', system-ui, sans-serif" text-anchor="middle">SCR-05 &amp; 07 · Transfer</text>
+        <text x="648" y="518" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace" text-anchor="middle">/transfer · Scan QR · PIN</text>
+
+        <!-- Editorial Annotation Callout -->
+        <text x="792" y="496" fill="#aaa49e" font-size="13" font-style="italic" font-family="'Instrument Serif', Georgia, serif">Any 401 mid-session clears</text>
+        <text x="792" y="514" fill="#aaa49e" font-size="13" font-style="italic" font-family="'Instrument Serif', Georgia, serif">state &amp; returns to SCR-01.</text>
+
+        <!-- Horizontal Legend Strip -->
+        <line x1="32" y1="560" x2="1008" y2="560" stroke="#ffffff" stroke-width="0.8" stroke-opacity="0.12"/>
+        <text x="32" y="584" fill="#aaa49e" font-size="8" font-family="'DM Mono', ui-monospace, monospace" letter-spacing="0.14em">LEGEND</text>
+
+        <rect x="112" y="574" width="16" height="12" rx="6" fill="#aaa49e" stroke="#ffffff" stroke-width="1" fill-opacity="0.10"/>
+        <text x="136" y="584" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace">Entry / Public</text>
+
+        <polygon points="256,574 264,580 256,586 248,580" fill="#181512" stroke="#ffffff" stroke-width="1"/>
+        <text x="272" y="584" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace">Guard Decision</text>
+
+        <rect x="396" y="574" width="12" height="12" rx="2" fill="#c9a45a" stroke="#c9a45a" stroke-width="1" fill-opacity="0.12"/>
+        <text x="416" y="584" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace">Primary Path / Hub</text>
+
+        <rect x="564" y="574" width="12" height="12" rx="2" fill="#c9a45a" stroke="#c9a45a" stroke-width="1" stroke-dasharray="3,2" fill-opacity="0.05" stroke-opacity="0.55"/>
+        <text x="584" y="584" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace">RBAC / Guarded</text>
+
+        <line x1="708" y1="580" x2="736" y2="580" stroke="#79a8e6" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#d-02-wallet-screenflow-arrow-link)"/>
+        <text x="748" y="584" fill="#aaa49e" font-size="9" font-family="'DM Mono', ui-monospace, monospace">Shortcut / Role Branch</text>
+      </svg>
