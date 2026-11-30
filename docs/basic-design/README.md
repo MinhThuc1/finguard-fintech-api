@@ -48,7 +48,7 @@
 
 Grounded in [frontend/DESIGN_PLAN.md](../../frontend/DESIGN_PLAN.md), [frontend/src/styles.css](../../frontend/src/styles.css), and [ADR-008](../srs/ADRs.md):
 
-- **Theme Tokens**: Dark warm-black-gold (`--bg: #0c0a08`, `--surface: #181512`, `--surface-2: #211d19`, `--ink: #ffffff`, `--muted: #aaa49e`, `--line: rgba(255,255,255,0.12)`, `--action: #c9a45a`, `--action-ink: #0c0a08`, `--danger: #ff8276`, plus semantic status accents: `--success: #5dd39e`, `--warning: #e5b85c`).
+- **Styling & Theme Tokens**: **Tailwind CSS 4** (`@tailwindcss/vite`) with FinGuard dark warm-black-gold `@theme` & CSS custom properties (`--bg: #0c0a08`, `--surface: #181512`, `--surface-2: #211d19`, `--ink: #ffffff`, `--muted: #aaa49e`, `--line: rgba(255,255,255,0.12)`, `--action: #c9a45a`, `--action-ink: #0c0a08`, `--danger: #ff8276`, plus semantic status accents: `--success: #5dd39e`, `--warning: #e5b85c`).
 - **Typography**: `Instrument Sans` for UI copy; `DM Mono` with `font-variant-numeric: tabular-nums` for all VND amounts, VA numbers, order codes, countdowns, and UUID/reference codes.
 - **Desktop Layout (`>= 860px`)**: Persistent left navigation rail (`240px`) + top status bar (shows `FROZEN` banner globally when applicable) + centered workspace container (`max-width: 960px` for dashboards/tables; `max-width: 560px` for focused transaction forms).
   - Rail Items (Standard User): **Home** (`/`), **Transfer** (`/transfer`), **Scan QR** (`/qr/scan`), **Activity** (`/activity`), **Security** (`/security`).

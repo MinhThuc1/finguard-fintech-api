@@ -1,3 +1,24 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0c0a08;
+  --color-surface: #181512;
+  --color-surface-2: #211d19;
+  --color-ink: #ffffff;
+  --color-muted: #aaa49e;
+  --color-line: rgba(255, 255, 255, 0.12);
+  --color-action: #c9a45a;
+  --color-action-ink: #0c0a08;
+  --color-danger: #ff8276;
+  --color-success: #5dd39e;
+  --color-warning: #e5b85c;
+  --font-sans: 'Instrument Sans', sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+}
+
 :root {
   color-scheme: dark;
   font-family: 'Instrument Sans', sans-serif;
@@ -11,40 +32,44 @@
   --action: #c9a45a;
   --action-ink: #0c0a08;
   --danger: #ff8276;
+  --success: #5dd39e;
+  --warning: #e5b85c;
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
 }
 
-* {
-  box-sizing: border-box;
-}
-html,
-body,
-#root {
-  min-height: 100%;
-  margin: 0;
-}
-body {
-  min-width: 320px;
-  background: var(--bg);
-  color: var(--ink);
-}
-button,
-input {
-  font: inherit;
-}
-button {
-  cursor: pointer;
-}
-button:disabled {
-  cursor: wait;
-  opacity: 0.65;
-}
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    margin: 0;
+  }
+  body {
+    min-width: 320px;
+    background: var(--bg);
+    color: var(--ink);
+  }
+  button,
+  input {
+    font: inherit;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: wait;
+    opacity: 0.65;
+  }
 
-:focus-visible {
-  outline: 2px solid var(--action);
-  outline-offset: 3px;
+  :focus-visible {
+    outline: 2px solid var(--action);
+    outline-offset: 3px;
+  }
 }
 
 .skip-link {

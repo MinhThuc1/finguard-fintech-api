@@ -6,7 +6,7 @@ transfer, SePay, and test-state support remain isolated modules.
 
 ## Current milestone
 
-- NestJS 12 API and React 19 frontend
+- NestJS 12 API and React 19 + Tailwind CSS 4 frontend
 - Prisma/PostgreSQL data model
 - Register, login, JWT guard, and current-user profile
 - VND wallet creation in the same transaction as registration
