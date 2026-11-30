@@ -152,7 +152,7 @@ export function MyQrPage() {
             <motion.div whileHover={{ x: -2 }} whileTap={{ scale: 0.96 }} transition={FG_SPRING}>
               <Link
                 to="/"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:bg-surface-3"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold whitespace-nowrap text-ink transition-colors hover:border-line-strong hover:bg-surface-3 sm:min-h-9"
               >
                 <ArrowLeft size={14} />
                 <span>Home</span>
@@ -187,12 +187,12 @@ export function MyQrPage() {
           spotlightSize={300}
           borderGlow={0.4}
           smoothing={0.22}
-          className="fg-card rounded-2xl! p-6!"
+          className="fg-card rounded-2xl! p-4! sm:p-6!"
         >
           <div className="flex flex-col items-center gap-5 text-center">
-            <div>
-              <div className="text-lg font-semibold text-ink">{user.fullName}</div>
-              <div className="text-[13px] text-muted">{user.email}</div>
+            <div className="w-full min-w-0">
+              <div className="truncate text-lg font-semibold text-ink">{user.fullName}</div>
+              <div className="truncate text-[13px] text-muted">{user.email}</div>
             </div>
 
             <AnimatePresence>
@@ -211,13 +211,13 @@ export function MyQrPage() {
               )}
             </AnimatePresence>
 
-            {/* Solid #ffffff Quiet Zone (NFR-UX-04) */}
+            {/* Solid #ffffff Quiet Zone (NFR-UX-04, safe down to 320px viewport) */}
             <motion.div
               key={payload}
               initial={{ scale: 0.96, opacity: 0.85 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ duration: 0.24, ease: FG_EASE }}
-              className="inline-flex flex-col items-center gap-2.5 rounded-2xl border border-line-strong bg-white p-5 text-[#161513]"
+              className="inline-flex max-w-full flex-col items-center gap-2.5 rounded-2xl border border-line-strong bg-white p-4 text-[#161513] sm:p-5"
             >
               {qrDataUrl ? (
                 <img
@@ -225,10 +225,10 @@ export function MyQrPage() {
                   alt={`FinGuard Receive QR for ${user.fullName}`}
                   width={220}
                   height={220}
-                  className="block h-[220px] w-[220px]"
+                  className="block aspect-square h-auto w-[min(220px,calc(100vw-96px))]"
                 />
               ) : (
-                <div className="grid h-[220px] w-[220px] place-items-center bg-[#f6f5f1] text-[#54504a]">
+                <div className="grid aspect-square w-[min(220px,calc(100vw-96px))] place-items-center bg-[#f6f5f1] text-[#54504a]">
                   <QrCode size={32} />
                 </div>
               )}
@@ -332,7 +332,7 @@ export function MyQrPage() {
                       setDraftNote(appliedNote);
                       setEditingAmount(true);
                     }}
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3.5 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:bg-surface-3"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-4 text-xs font-semibold whitespace-nowrap text-ink transition-colors hover:border-line-strong hover:bg-surface-3 sm:min-h-9 sm:px-3.5"
                   >
                     <SlidersHorizontal size={14} />
                     <span>{appliedAmount ? 'Edit Amount' : 'Set Amount'}</span>
@@ -341,7 +341,7 @@ export function MyQrPage() {
                     <button
                       type="button"
                       onClick={handleClearAmount}
-                      className="inline-flex min-h-9 items-center gap-1 rounded-xl px-3 text-xs font-medium text-muted transition hover:bg-[var(--hover-wash)] hover:text-ink"
+                      className="inline-flex min-h-11 items-center gap-1 rounded-xl px-3 text-xs font-medium whitespace-nowrap text-muted transition hover:bg-[var(--hover-wash)] hover:text-ink sm:min-h-9"
                     >
                       <X size={14} />
                       <span>Clear Amount</span>
@@ -360,7 +360,7 @@ export function MyQrPage() {
                 transition={FG_SPRING}
                 onClick={handleDownloadPng}
                 disabled={!qrDataUrl}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl bg-action px-3 text-xs font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-50"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-action px-3 text-xs font-semibold whitespace-nowrap text-action-ink transition-colors hover:bg-action-hover disabled:opacity-50 sm:min-h-10"
               >
                 <Download size={14} />
                 <span>Download PNG</span>
@@ -372,7 +372,7 @@ export function MyQrPage() {
                 whileTap={{ scale: 0.97 }}
                 transition={FG_SPRING}
                 onClick={() => handleCopy(payload, 'code', 'Payment code copied')}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:bg-surface-3"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold whitespace-nowrap text-ink transition-colors hover:border-line-strong hover:bg-surface-3 sm:min-h-10"
               >
                 {copiedField === 'code' ? <Check size={14} className="text-success" /> : <Copy size={14} />}
                 <span>Copy Code</span>
@@ -384,7 +384,7 @@ export function MyQrPage() {
                 whileTap={{ scale: 0.97 }}
                 transition={FG_SPRING}
                 onClick={() => handleCopy(user.email, 'email', 'Email copied')}
-                className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:bg-surface-3"
+                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold whitespace-nowrap text-ink transition-colors hover:border-line-strong hover:bg-surface-3 sm:min-h-10"
               >
                 {copiedField === 'email' ? (
                   <Check size={14} className="text-success" />

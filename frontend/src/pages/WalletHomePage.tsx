@@ -76,15 +76,15 @@ export function WalletHomePage() {
     <MotionPage className="mx-auto w-full max-w-[1080px] px-4 py-6 md:px-7 md:py-8">
       {/* Greeting Header */}
       <MotionItem>
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="m-0 text-2xl font-semibold tracking-[-0.025em] text-ink">
+        <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="m-0 text-xl font-semibold tracking-[-0.025em] text-ink sm:text-2xl">
               Good day, {firstName}
             </h1>
-            <p className="mt-0.5 text-[13px] text-muted">{user.email}</p>
+            <p className="mt-0.5 truncate text-[13px] text-muted">{user.email}</p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="md:hidden">
               <ThemeToggleButton />
             </div>
@@ -95,7 +95,7 @@ export function WalletHomePage() {
                 whileTap={{ scale: 0.96 }}
                 transition={FG_SPRING}
                 onClick={handleCopyWalletId}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:bg-surface-3"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold whitespace-nowrap text-ink transition-colors hover:border-line-strong hover:bg-surface-3 sm:min-h-9"
               >
                 <Copy size={14} />
                 <span className="hidden sm:inline">Copy Wallet ID</span>
@@ -110,7 +110,7 @@ export function WalletHomePage() {
               onClick={handleSync}
               disabled={syncing}
               aria-label="Sync wallet from server"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:bg-surface-3 disabled:opacity-60"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold whitespace-nowrap text-ink transition-colors hover:border-line-strong hover:bg-surface-3 disabled:opacity-60 sm:min-h-9"
             >
               <RefreshCw size={14} className={syncing ? 'animate-spin' : ''} />
               <span>{syncing ? 'Syncing…' : 'Sync'}</span>
@@ -145,7 +145,7 @@ export function WalletHomePage() {
                       onClick={toggleHideBalance}
                       aria-pressed={hideBalance}
                       aria-label={hideBalance ? 'Show balance' : 'Hide balance'}
-                      className="inline-grid h-8 w-8 place-items-center rounded-lg text-muted transition-colors hover:bg-[var(--hover-wash)] hover:text-ink"
+                      className="inline-grid h-11 w-11 place-items-center rounded-lg text-muted transition-colors hover:bg-[var(--hover-wash)] hover:text-ink sm:h-9 sm:w-9"
                     >
                       {hideBalance ? <EyeOff size={16} /> : <Eye size={16} />}
                     </motion.button>
@@ -206,12 +206,20 @@ export function WalletHomePage() {
                   </span>
                 </div>
 
-                {/* Inline Wise/MoMo-Style Action Strip */}
-                <div className="flex flex-wrap gap-2.5 pt-1" aria-label="Quick actions">
-                  <motion.div whileHover={{ y: -1.5 }} whileTap={{ scale: 0.97 }} transition={FG_SPRING}>
+                {/* Inline Wise/MoMo-Style Action Strip (Equal-Edge 2x2 Grid on Mobile, Flex Row on >=640px) */}
+                <div
+                  className="grid grid-cols-1 gap-2.5 pt-1 min-[360px]:grid-cols-2 sm:flex sm:flex-wrap"
+                  aria-label="Quick actions"
+                >
+                  <motion.div
+                    whileHover={{ y: -1.5 }}
+                    whileTap={{ scale: 0.97 }}
+                    transition={FG_SPRING}
+                    className="w-full sm:w-auto"
+                  >
                     <Link
                       to="/qr/receive"
-                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-action px-4.5 text-sm font-semibold whitespace-nowrap text-action-ink transition-colors hover:bg-action-hover"
+                      className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-action px-4 text-sm font-semibold whitespace-nowrap text-action-ink transition-colors hover:bg-action-hover sm:w-auto sm:px-4.5"
                     >
                       <QrCode size={16} />
                       <span>My Receive QR</span>
@@ -222,7 +230,7 @@ export function WalletHomePage() {
                     type="button"
                     disabled
                     title="Pending backend: POST /payments/top-up (src/payments)"
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line bg-surface-2 px-4 text-sm font-semibold whitespace-nowrap text-muted opacity-60"
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-line bg-surface-2 px-3.5 text-sm font-semibold whitespace-nowrap text-muted opacity-60 sm:w-auto sm:px-4"
                   >
                     <PlusCircle size={16} />
                     <span>Add Money</span>
@@ -235,7 +243,7 @@ export function WalletHomePage() {
                     type="button"
                     disabled
                     title="Pending backend: POST /transfers (src/transfers)"
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line bg-surface-2 px-4 text-sm font-semibold whitespace-nowrap text-muted opacity-60"
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-line bg-surface-2 px-3.5 text-sm font-semibold whitespace-nowrap text-muted opacity-60 sm:w-auto sm:px-4"
                   >
                     <Send size={16} />
                     <span>Send</span>
@@ -248,7 +256,7 @@ export function WalletHomePage() {
                     type="button"
                     disabled
                     title="Pending backend: GET /transfers/recipient-lookup (src/transfers)"
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-line bg-surface-2 px-4 text-sm font-semibold whitespace-nowrap text-muted opacity-60"
+                    className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-line bg-surface-2 px-3.5 text-sm font-semibold whitespace-nowrap text-muted opacity-60 sm:w-auto sm:px-4"
                   >
                     <ScanLine size={16} />
                     <span>Scan QR</span>

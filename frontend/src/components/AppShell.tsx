@@ -47,7 +47,7 @@ export function ThemeToggleButton({ showLabel = false }: { showLabel?: boolean }
       onClick={toggleTheme}
       aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
       title={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
-      className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-line bg-surface-2 px-2.5 text-xs font-medium text-ink transition-colors hover:border-line-strong hover:bg-surface-3"
+      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line bg-surface-2 px-3 text-xs font-medium whitespace-nowrap text-ink transition-colors hover:border-line-strong hover:bg-surface-3 sm:min-h-9 sm:px-2.5"
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.span

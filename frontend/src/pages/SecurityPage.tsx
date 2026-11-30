@@ -65,26 +65,30 @@ export function SecurityPage() {
             </div>
 
             <div className="overflow-hidden rounded-xl border border-line bg-bg text-[13px]">
-              <div className="flex items-center justify-between gap-3 border-b border-line px-3.5 py-3">
+              <div className="flex flex-col items-start gap-1 border-b border-line px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                 <span className="text-muted">Full Name</span>
                 <span className="font-medium text-ink">{user.fullName}</span>
               </div>
-              <div className="flex items-center justify-between gap-3 border-b border-line px-3.5 py-3">
+              <div className="flex flex-col items-start gap-1 border-b border-line px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                 <span className="text-muted">Email</span>
-                <span className="tabular-mono font-medium text-ink">{user.email}</span>
+                <span className="tabular-mono font-medium break-all text-ink">{user.email}</span>
               </div>
-              <div className="flex items-center justify-between gap-3 border-b border-line px-3.5 py-3">
+              <div className="flex flex-col items-start gap-1 border-b border-line px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                 <span className="text-muted">Wallet ID</span>
                 <button
                   type="button"
                   onClick={handleCopyWalletId}
-                  className="tabular-mono inline-flex items-center gap-1.5 font-medium text-ink transition-colors hover:text-accent"
+                  className="tabular-mono inline-flex items-center gap-1.5 text-left font-medium text-ink transition-colors hover:text-accent sm:text-right"
                 >
                   <span className="break-all">{wallet?.id ?? '—'}</span>
-                  {copiedId ? <Check size={14} className="text-success" /> : <Copy size={14} />}
+                  {copiedId ? (
+                    <Check size={14} className="shrink-0 text-success" />
+                  ) : (
+                    <Copy size={14} className="shrink-0" />
+                  )}
                 </button>
               </div>
-              <div className="flex items-center justify-between gap-3 px-3.5 py-3">
+              <div className="flex flex-col items-start gap-1.5 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                 <span className="text-muted">Wallet Status</span>
                 <span
                   className={`tabular-mono rounded-full border px-2.5 py-0.5 text-[11px] font-medium uppercase ${
@@ -111,20 +115,20 @@ export function SecurityPage() {
             </div>
 
             <div className="overflow-hidden rounded-xl border border-line bg-bg text-[13px]">
-              <div className="flex items-center justify-between gap-3 border-b border-line px-3.5 py-3">
+              <div className="flex flex-col items-start gap-1 border-b border-line px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                 <span className="text-muted">SePay Top-Up Bounds</span>
                 <span className="tabular-mono font-medium text-ink">
                   {formatVnd(DEFAULT_VND_LIMITS.topUpMin)} – {formatVnd(DEFAULT_VND_LIMITS.topUpMax)}
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-3 border-b border-line px-3.5 py-3">
+              <div className="flex flex-col items-start gap-1 border-b border-line px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                 <span className="text-muted">P2P Per-Transfer Limit</span>
                 <span className="tabular-mono font-medium text-ink">
                   {formatVnd(DEFAULT_VND_LIMITS.transferMin)} –{' '}
                   {formatVnd(DEFAULT_VND_LIMITS.transferMaxPerTx)}
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-3 px-3.5 py-3">
+              <div className="flex flex-col items-start gap-1 px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                 <span className="text-muted">Daily Outgoing Cap (UTC+7)</span>
                 <span className="tabular-mono font-medium text-ink">
                   {formatVnd(DEFAULT_VND_LIMITS.transferDailyLimit)}
@@ -172,7 +176,7 @@ export function SecurityPage() {
             <div
               role="radiogroup"
               aria-label="Color theme"
-              className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-surface-2 p-1"
+              className="grid w-full grid-cols-2 gap-1 rounded-xl border border-line bg-surface-2 p-1 sm:w-auto"
             >
               {(['dark', 'light'] as const).map((mode) => {
                 const checked = theme === mode;
@@ -183,7 +187,7 @@ export function SecurityPage() {
                     role="radio"
                     aria-checked={checked}
                     onClick={() => setTheme(mode)}
-                    className={`relative inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-colors ${
+                    className={`relative inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition-colors sm:min-h-9 ${
                       checked ? 'text-ink' : 'text-muted hover:text-ink'
                     }`}
                   >
@@ -224,7 +228,7 @@ export function SecurityPage() {
               whileTap={{ scale: 0.97 }}
               transition={FG_SPRING}
               onClick={handleSignOut}
-              className="inline-flex min-h-10.5 items-center justify-center gap-2 rounded-xl border border-danger-line bg-danger-soft px-4 text-sm font-semibold text-danger transition-colors hover:border-danger"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-danger-line bg-danger-soft px-4 text-sm font-semibold whitespace-nowrap text-danger transition-colors hover:border-danger sm:w-auto"
             >
               <LogOut size={16} />
               <span>Sign Out</span>

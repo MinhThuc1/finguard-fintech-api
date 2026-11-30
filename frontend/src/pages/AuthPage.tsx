@@ -161,7 +161,7 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
   };
 
   return (
-    <div className="grid min-h-[100svh] grid-cols-1 lg:grid-cols-[minmax(0,7fr)_minmax(440px,5fr)]">
+    <div className="grid min-h-[100svh] grid-cols-1 min-[900px]:grid-cols-[minmax(0,7fr)_minmax(390px,5fr)]">
       <a
         href="#auth-heading"
         className="fixed top-3 left-3 z-50 -translate-y-40 rounded-lg bg-action px-3.5 py-2.5 text-sm font-semibold text-action-ink transition-transform focus:translate-y-0"
@@ -169,10 +169,10 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
         Skip to authentication form
       </a>
 
-      {/* Left Product Panel (Desktop >= 1024px) */}
+      {/* Left Product Panel (Desktop >= 900px) */}
       <aside
         aria-label="FinGuard wallet overview"
-        className="fg-auth-hero hidden flex-col justify-between border-r border-line px-[clamp(36px,5vw,84px)] py-10 lg:flex"
+        className="fg-auth-hero hidden flex-col justify-between border-r border-line px-[clamp(28px,4.5vw,84px)] py-10 min-[900px]:flex"
       >
         <div className="inline-flex items-center gap-2.5 text-lg font-semibold tracking-tight text-ink">
           <BrandMark />
@@ -254,10 +254,10 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
       </aside>
 
       {/* Right Auth Form Pane */}
-      <main className="flex min-h-[100svh] flex-col justify-start bg-surface px-6 py-8 sm:px-10 lg:justify-center lg:px-12">
-        <div className="mx-auto flex w-full max-w-[400px] flex-col gap-5">
+      <main className="flex min-h-[100svh] min-w-0 flex-col justify-start bg-surface px-4 py-6 sm:px-10 sm:py-8 min-[900px]:justify-center min-[900px]:px-10">
+        <div className="mx-auto flex w-full max-w-[400px] min-w-0 flex-col gap-5">
           <div className="flex items-center justify-between gap-3">
-            <div className="inline-flex items-center gap-2.5 text-lg font-semibold tracking-tight text-ink lg:hidden">
+            <div className="inline-flex items-center gap-2.5 text-lg font-semibold tracking-tight text-ink min-[900px]:hidden">
               <BrandMark />
               <span>FinGuard</span>
             </div>
@@ -309,7 +309,7 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
                   aria-selected={active}
                   disabled={submitting}
                   onClick={() => switchMode(tab)}
-                  className={`relative min-h-9.5 rounded-lg text-sm font-semibold transition-colors ${
+                  className={`relative min-h-11 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors sm:min-h-9.5 ${
                     active ? 'text-ink' : 'text-muted hover:text-ink'
                   }`}
                 >
@@ -417,7 +417,7 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
                     aria-live="polite"
                     className="overflow-hidden"
                   >
-                    <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-muted">
+                    <div className="mt-1.5 grid grid-cols-1 gap-x-3 gap-y-1.5 text-xs text-muted min-[380px]:grid-cols-2">
                       {passwordRules.map((rule) => (
                         <div
                           key={rule.label}
