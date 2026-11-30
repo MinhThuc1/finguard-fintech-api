@@ -64,13 +64,14 @@ These ADRs lock the product, domain, and architectural decisions that shape Phas
 
 ---
 
-## ADR-007: Web-Friendly QR Suite (Receive QR + Camera / Image Upload / Manual Fallback Scanner)
-- **Status**: Accepted
-- **Context**: FinGuard is a responsive web application accessed from both desktop browsers (often without webcams or camera permissions) and mobile browsers.
+## ADR-007: Web-Friendly QR Suite (Single-Identifier `walletId` Receive QR + Multi-Mode Scanner)
+- **Status**: Accepted (Tightened during BD Audit)
+- **Context**: FinGuard is a responsive web application accessed from both desktop browsers (often without webcams or camera permissions) and mobile browsers. Encoding both `walletId` and `email` in a QR payload creates a spoofing vector if an attacker pairs their own `walletId` with a trusted friend's `email`.
 - **Decision**: Support two complementary QR flows:
-  1. **My Receive QR**: Generates a standard FinGuard P2P QR payload containing the user's `walletId`/`email` with optional dynamic `amount` and `note`, downloadable as PNG and copyable as text/link.
-  2. **Scan-to-Pay**: Supports live browser camera scanning (`getUserMedia`), **plus** QR image file upload (PNG/JPG/WebP) and manual FinGuard QR code / email fallback so desktop users and automated test suites are never blocked.
-- **Consequences**: Keeps QR flows 100% functional across desktop, mobile, denied-camera, and headless-browser environments. Strict QR payload parser prevents confusion with external SePay VietQR codes.
+  1. **My Receive QR**: Generates a single-identifier FinGuard P2P QR payload `finguard://pay?v=1&walletId=<uuid>[&amount=<int>][&note=<text>]` (never embedding a redundant unverified email or name), downloadable as PNG and copyable as text/code.
+  2. **Scan-to-Pay**: Supports live browser camera scanning (`getUserMedia`), **plus** QR image file upload (PNG/JPG/WebP) and manual FinGuard QR code / email fallback so desktop users and automated test suites are never blocked. Always resolves authoritative `fullName` and `email` via server `recipient-lookup`.
+  3. **Dynamic QR Amount**: Pre-fills `amount` and `note` in Transfer Step 2 as **editable** (MoMo P2P personal request style) with inline balance/limit validation.
+- **Consequences**: Eliminates QR dual-identifier spoofing while keeping QR flows 100% functional across desktop, mobile, denied-camera, and headless-browser environments.
 
 ---
 
@@ -79,3 +80,32 @@ These ADRs lock the product, domain, and architectural decisions that shape Phas
 - **Context**: Existing `frontend/src/App.tsx` uses Vietnamese copy while backend docs/errors are in English; `frontend/DESIGN_PLAN.md` defines FinGuard's dark warm-black-gold aesthetic (`#0c0a08`, `#181512`, `#c9a45a`).
 - **Decision**: Author all SRS and Basic Design documents in **English**, standardize all FinGuard web UI copy in **English**, and preserve FinGuard's warm-black-gold design system while adopting MoMo-style mobile-first wallet flows and information hierarchy.
 - **Consequences**: Eliminates mixed-language friction between NestJS error messages, Swagger docs, and React UI copy; keeps brand identity cohesive with [frontend/DESIGN_PLAN.md](../../frontend/DESIGN_PLAN.md).
+
+---
+
+## ADR-009: Preserve `GET /auth/me` & Use `GET /wallet` as Single Wallet/Security Source of Truth
+- **Status**: Accepted (Added during BD Audit)
+- **Context**: `GET /auth/me` is already implemented and covered by `test/auth-flow.cjs`. Duplicating wallet/security fields across `GET /auth/me` and `GET /wallet` risks stale `ActiveWalletGuard` state in the frontend store.
+- **Decision**: Keep `GET /auth/me` untouched (`[EXISTS-BE]`). Designate `GET /wallet` as the single authoritative endpoint for live `wallet`, `limits`, `security` (`hasTransactionPin`, `pinLockedUntil`), and `activePendingPayment`, synchronizing `useAuthStore.user.wallet` whenever `GET /wallet` or any balance-mutating endpoint resolves.
+- **Consequences**: Zero breaking changes to existing auth integration tests and no stale dual-cache bugs across protected screens.
+
+---
+
+## ADR-010: Failure Persistence & Idempotency Retry Semantics
+- **Status**: Accepted (Added during BD Audit)
+- **Context**: `prisma/schema.prisma` models `PaymentStatus.FAILED`, `TransferStatus.FAILED`, and `WalletTransaction` (`@@unique([walletId, type, referenceType, referenceId])`), requiring unambiguous retry behavior across FE and BE.
+- **Decision**:
+  1. **P2P Transfers**: Pre-flight validation/business rejections (`400`/`401`/`403`/`422`/`423`) are rejected **before** inserting a `Transfer` row (no `FAILED` row blocking `idempotencyKey`). `TransferStatus.FAILED` is reserved for unexpected post-creation/runtime settlement failures. FE reuses `idempotencyKey` strictly on uncertain network timeouts/`5xx`; FE mints a new key after any edit or definitive `4xx` error.
+  2. **SePay Top-Up**: If SePay upstream returns an error during order creation (`502 SEPAY_UPSTREAM_ERROR`), BE marks the `Payment` `FAILED` and FE mints a **new `idempotencyKey`** to retry; FE reuses the same `idempotencyKey` **only** on client network timeouts where server outcome is unknown.
+  3. **Ledger Sign & Admin Idempotency**: `WalletTransaction.amount` is ALWAYS a positive integer `BigInt > 0` (direction derived from `balanceAfter - balanceBefore`). Add nullable `idempotencyKey String? @unique` to `WalletTransaction` and scope admin postings so multiple partial adjustments/refunds referencing one support ticket never collide.
+- **Consequences**: Eliminates idempotency key deadlocks on retries and removes sign ambiguity for debit `ADJUSTMENT` rows.
+
+---
+
+## ADR-011: Forgotten PIN Recovery & Admin Segregation of Duties
+- **Status**: Accepted (Added during BD Audit)
+- **Context**: Requiring `currentPin` to disable or reset an optional Transaction PIN deadlocks users who forget their PIN. Additionally, allowing an `ADMIN` to credit/freeze their own wallet or suspend another `ADMIN` creates a privilege-abuse gap in P2S testing.
+- **Decision**:
+  1. **PIN Recovery**: Allow authenticated users to **Disable** or **Reset** their optional 6-digit PIN using their **current account password** (no current PIN required, clearing any PIN lockout), AND provide an audited **Admin Reset User PIN** action on `SCR-10`.
+  2. **Admin Segregation of Duties**: Block Admins from performing **self-adjustment**, **self-freeze**, **self-suspend**, or **Admin-on-Admin** freeze/suspend/PIN-reset actions (`403 ADMIN_SELF_ACTION_FORBIDDEN` / `403 ADMIN_TARGET_FORBIDDEN`).
+- **Consequences**: Eliminates permanent user PIN lockout while strengthening RBAC and P2S privilege-escalation invariants.

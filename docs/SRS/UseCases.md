@@ -177,7 +177,8 @@ Each use case defines the actor, preconditions, primary MoMo-style flow, alterna
   3. Under **Transaction PIN** (default: Disabled):
      - **Enable PIN**: User enters current account password + new 6-digit PIN + confirm PIN → backend hashes PIN with bcrypt and enables enforcement.
      - **Change PIN**: User enters current PIN + new 6-digit PIN + confirm PIN.
-     - **Disable PIN**: User enters current account password + current PIN to disable.
+     - **Reset Forgotten PIN**: User enters current account password + new 6-digit PIN + confirm PIN (clears lockout).
+     - **Disable PIN**: User enters current account password to disable PIN and clear any active lockout.
 - **Error Flows**:
   - Mismatched confirmation or non-6-digit format → inline validation.
   - Wrong password or wrong current PIN → `401` error with lockout counter after repeated failures.

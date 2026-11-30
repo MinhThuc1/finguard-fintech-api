@@ -1,8 +1,8 @@
 # FinGuard — Software Requirements Specification (SRS)
 
 > **Project**: FinGuard Digital Wallet (`finguard-fintech-api` + `finguard-web`)
-> **Document Phase**: Phase 1 — Software Requirements Specification (SRS)
-> **Status**: Draft — Awaiting Stakeholder Review (Phase 2 Basic Design gated on approval)
+> **Document Phase**: Phase 1 — Software Requirements Specification (SRS) · **Version `v1.0`**
+> **Status**: Approved Baseline (`v1.0`) — Downstream Phase 2 Basic Design at [docs/basic-design/README.md](../basic-design/README.md)
 > **Last Updated**: 2026-11-30
 > **Repository Branch**: `ui/homepage`
 
@@ -14,7 +14,7 @@
 | :--- | :--- | :--- |
 | [Overview.md](./Overview.md) | Product scope, FinGuard domain context, tech stack, visual/language direction, constraints, and out-of-scope boundaries | Scope matrix, P2S context, assumptions |
 | [Glossary.md](./Glossary.md) | Ubiquitous domain language mapped directly to `prisma/schema.prisma` models, enums, and FinGuard concepts | Entities, enums, QR payload distinction, `BigInt` VND rules |
-| [ADRs.md](./ADRs.md) | Architectural Decision Records captured during `/grill-with-docs` alignment | `ADR-001` – `ADR-008` |
+| [ADRs.md](./ADRs.md) | Architectural Decision Records captured during `/grill-with-docs` alignment & BD audit | `ADR-001` – `ADR-011` |
 | [Actors.md](./Actors.md) | Human & system actors, RBAC matrix, and `UserStatus` × `WalletStatus` capability rules | `ACT-01` – `ACT-05`, state permission matrix |
 | [UseCases.md](./UseCases.md) | End-to-end MoMo-style digital wallet & admin user journeys with happy paths, alternate paths, and failure/recovery flows | `UC-01` – `UC-16` |
 | [FunctionalRequirements.md](./FunctionalRequirements.md) | Testable functional requirements across Auth, Wallet, SePay Top-Up, P2P Transfer, QR Suite, Ledger History, Security/Limits, Admin Console, and Error States | `FR-AUTH-*` through `FR-ERR-*` with repo-grounding tags |

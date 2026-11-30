@@ -18,6 +18,13 @@ Grounded in [README.md](../../README.md) and [PART_1_WORKLOG.md](../PART_1_WORKL
 
 1. **Real Stateful Fintech Core**: FinGuard models an atomic VND digital wallet backed by an append-only double-entry-style `WalletTransaction` ledger, external bank top-ups via **SePay** (Virtual Account + VietQR + HMAC-verified webhooks), and atomic internal P2P wallet-to-wallet `Transfer` operations.
 2. **P2S Security Testing Target**: FinGuard also serves as a realistic, stateful application target for **P2S security testing**. Therefore, every UI flow and backend boundary must maintain strict security invariants (ownership/IDOR checks, server-side balance & limit enforcement, idempotency replay protection, concurrency safety against double-spend, and zero secret exposure) without hiding broken security behind UI-only validation.
+
+### System Architecture Context
+
+![FinGuard Two-Tier System Architecture](../diagrams/01-system-architecture.png)
+
+> Sources: [HTML](../diagrams/01-system-architecture.html) · [SVG](../diagrams/01-system-architecture.svg) · [PNG](../diagrams/01-system-architecture.png)
+
 3. **Current Repository Baseline**:
    - **Implemented**: NestJS 12 API with `POST /auth/register` (atomic user + empty VND wallet), `POST /auth/login` (bcrypt + 1h Bearer JWT), `GET /auth/me`, `GET /health`, Swagger `/api`, OpenAPI `/api-json`, and a single-screen React 19 authentication view (`frontend/src/App.tsx`).
    - **Schema-Ready Stub Modules**: `src/wallet`, `src/payments`, `src/transfers`, `src/sepay`, and `src/test-support` exist as isolated NestJS module boundaries alongside 6 verified PostgreSQL tables in [prisma/schema.prisma](../../prisma/schema.prisma).
