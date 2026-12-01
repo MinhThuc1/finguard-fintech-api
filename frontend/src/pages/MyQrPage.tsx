@@ -1,9 +1,10 @@
 import {
   AlertCircle,
-  ArrowLeft,
   Check,
   Copy,
   Download,
+  Link2,
+  Mail,
   QrCode,
   SlidersHorizontal,
   X,
@@ -11,10 +12,9 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import QRCode from 'qrcode';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { BrandMark } from '../components/BrandMark';
 import { FG_EASE, FG_SPRING, MotionItem, MotionPage } from '../components/MotionPrimitives';
-import GlareHover from '../components/react-bits/GlareHover';
-import Magnet from '../components/react-bits/Magnet';
+import { QrHubHeader } from '../components/QrHubHeader';
 import SpotlightCard from '../components/react-bits/SpotlightCard';
 import {
   buildReceiveQrPayload,
@@ -63,7 +63,7 @@ export function MyQrPage() {
     if (!payload) return;
     let cancelled = false;
     QRCode.toDataURL(payload, {
-      width: 240,
+      width: 248,
       margin: 2,
       color: {
         dark: '#161513',
@@ -99,7 +99,7 @@ export function MyQrPage() {
       showToast(label);
       setTimeout(() => setCopiedField((prev) => (prev === fieldKey ? null : prev)), 1800);
     } catch {
-      showToast('Copy unavailable — select the code manually below');
+      showToast('Copy unavailable in this browser');
     }
   };
 
@@ -126,14 +126,14 @@ export function MyQrPage() {
     }
 
     if (noteTrimmed.length > 140) {
-      setValidationError('Memo must be 140 characters or fewer.');
+      setValidationError('Note must be 140 characters or fewer.');
       return;
     }
 
     setAppliedAmount(digits);
     setAppliedNote(noteTrimmed);
     setEditingAmount(false);
-    showToast(digits ? 'Dynamic request QR updated' : 'Static receive QR restored');
+    showToast(digits ? 'Request amount added to QR' : 'Reset to standard QR');
   };
 
   const handleClearAmount = () => {
@@ -152,26 +152,13 @@ export function MyQrPage() {
     link.href = qrDataUrl;
     link.download = `finguard-qr-${user.email.replace(/[^a-zA-Z0-9._-]/g, '_')}.png`;
     link.click();
-    showToast('QR image downloaded');
+    showToast('QR image saved');
   };
 
   return (
-    <MotionPage className="mx-auto w-full max-w-[520px] px-4 py-6 md:px-6 md:py-8">
+    <MotionPage className="mx-auto w-full max-w-[500px] px-4 py-6 md:px-6 md:py-8">
       <MotionItem>
-        <header className="mb-6 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <motion.div whileHover={{ x: -2 }} whileTap={{ scale: 0.96 }} transition={FG_SPRING}>
-              <Link
-                to="/"
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold whitespace-nowrap text-ink transition-colors hover:border-line-strong hover:bg-surface-3 sm:min-h-9"
-              >
-                <ArrowLeft size={14} />
-                <span>Home</span>
-              </Link>
-            </motion.div>
-            <h1 className="m-0 text-xl font-semibold tracking-tight text-ink">My Receive QR</h1>
-          </div>
-        </header>
+        <QrHubHeader active="receive" />
       </MotionItem>
 
       {isFrozen && (
@@ -183,90 +170,115 @@ export function MyQrPage() {
           >
             <AlertCircle size={16} className="mt-0.5 shrink-0 text-warning" />
             <span>
-              Your wallet is frozen. Other FinGuard users cannot send transfers to this QR until your
-              wallet is unfrozen.
+              Your wallet is currently frozen. Other FinGuard users cannot send transfers to this QR
+              until your wallet is active again.
             </span>
           </div>
         </MotionItem>
       )}
 
+      {/* FinGuard Vault-Styled Receive QR Pass */}
       <MotionItem>
         <SpotlightCard
           theme={theme}
           spotlightColor={theme === 'dark' ? '#dfb45f' : '#c99738'}
-          intensity={theme === 'dark' ? 0.12 : 0.1}
-          spotlightSize={300}
-          borderGlow={0.4}
+          intensity={theme === 'dark' ? 0.15 : 0.12}
+          spotlightSize={320}
+          borderGlow={0.5}
           smoothing={0.22}
-          className="fg-card rounded-2xl! p-4! sm:p-6!"
+          className="fg-balance-card rounded-2xl! p-5! sm:p-6!"
         >
-          <div className="flex flex-col items-center gap-5 text-center">
-            <div className="w-full min-w-0">
-              <div className="truncate text-lg font-semibold text-ink">{user.fullName}</div>
-              <div className="truncate text-[13px] text-muted">{user.email}</div>
+          <div className="flex flex-col items-center gap-5">
+            {/* Pass Brand Header */}
+            <div className="flex w-full items-center justify-between gap-2 border-b border-line pb-3.5">
+              <div className="inline-flex items-center gap-2 text-sm font-semibold tracking-tight text-ink">
+                <BrandMark size={18} />
+                <span>FinGuard</span>
+              </div>
+              <span className="tabular-mono rounded-full border border-accent-line bg-accent-soft px-2.5 py-0.5 text-[10px] font-medium text-accent uppercase">
+                VND Receive
+              </span>
             </div>
 
+            {/* Recipient Identity */}
+            <div className="w-full min-w-0 text-center">
+              <h1 className="m-0 truncate text-lg font-semibold tracking-tight text-ink">
+                {user.fullName}
+              </h1>
+              <p className="mt-0.5 mb-0 truncate text-xs text-muted">{user.email}</p>
+            </div>
+
+            {/* Optional Requested Amount Pill */}
             <AnimatePresence>
               {appliedAmount && (
                 <motion.div
                   key={`${appliedAmount}-${appliedNote}`}
-                  initial={{ opacity: 0, scale: 0.9, y: -4 }}
+                  initial={{ opacity: 0, scale: 0.92, y: -4 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.9, y: -4 }}
+                  exit={{ opacity: 0, scale: 0.92, y: -4 }}
                   transition={FG_SPRING}
-                  className="tabular-mono inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-accent-line bg-accent-soft px-3 py-1 text-xs font-medium text-accent"
+                  className="tabular-mono inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-accent-line bg-accent-soft px-3.5 py-1 text-xs font-semibold text-accent"
                 >
-                  <span>Requested: {formatVnd(appliedAmount)}</span>
-                  {appliedNote && <span className="text-muted">· {appliedNote}</span>}
+                  <span>{formatVnd(appliedAmount)}</span>
+                  {appliedNote && <span className="font-normal text-muted">· {appliedNote}</span>}
+                  <button
+                    type="button"
+                    onClick={handleClearAmount}
+                    aria-label="Clear requested amount"
+                    className="ml-0.5 inline-flex text-muted transition-colors hover:text-ink"
+                  >
+                    <X size={13} />
+                  </button>
                 </motion.div>
               )}
             </AnimatePresence>
 
-            {/* Solid #ffffff Quiet Zone with subtle metallic rim glint on hover (NFR-UX-04) */}
+            {/* FinGuard Framed QR with Gold Corner Reticles & High-Contrast White Quiet Zone */}
             <motion.div
               key={payload}
-              initial={{ scale: 0.96, opacity: 0.85 }}
+              initial={{ scale: 0.97, opacity: 0.85 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ duration: 0.24, ease: FG_EASE }}
-              className="max-w-full"
+              className="relative p-3"
             >
-              <GlareHover
-                width="auto"
-                height="auto"
-                background="#ffffff"
-                borderColor="var(--line-strong)"
-                borderRadius="16px"
-                glareColor="#dfb45f"
-                glareOpacity={0.12}
-                variant="sheen"
-                rimGlint
-                transitionDuration={650}
-                className="inline-flex! max-w-full p-4 text-[#161513] sm:p-5"
-              >
-                <div className="flex flex-col items-center gap-2.5">
-                  {qrDataUrl ? (
-                    <img
-                      src={qrDataUrl}
-                      alt={`FinGuard Receive QR for ${user.fullName}`}
-                      width={220}
-                      height={220}
-                      className="block aspect-square h-auto w-[min(220px,calc(100vw-96px))]"
-                    />
-                  ) : (
-                    <div className="grid aspect-square w-[min(220px,calc(100vw-96px))] place-items-center bg-[#f6f5f1] text-[#54504a]">
-                      <QrCode size={32} />
-                    </div>
-                  )}
-                  <span className="tabular-mono text-[11px] font-medium text-[#54504a]">
-                    FinGuard P2P · Single-ID QR
-                  </span>
-                </div>
-              </GlareHover>
+              {/* Gold Corner Brackets Echoing ScanQrPage */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 left-0 h-5 w-5 rounded-tl-xl border-t-2 border-l-2 border-accent"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 right-0 h-5 w-5 rounded-tr-xl border-t-2 border-r-2 border-accent"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute bottom-0 left-0 h-5 w-5 rounded-bl-xl border-b-2 border-l-2 border-accent"
+              />
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute right-0 bottom-0 h-5 w-5 rounded-br-xl border-r-2 border-b-2 border-accent"
+              />
+
+              <div className="rounded-xl bg-white p-3.5 shadow-sm">
+                {qrDataUrl ? (
+                  <img
+                    src={qrDataUrl}
+                    alt={`FinGuard Receive QR for ${user.fullName}`}
+                    width={216}
+                    height={216}
+                    className="block aspect-square h-auto w-[min(216px,calc(100vw-112px))]"
+                  />
+                ) : (
+                  <div className="grid aspect-square w-[min(216px,calc(100vw-112px))] place-items-center bg-[#f6f5f1] text-[#54504a]">
+                    <QrCode size={32} />
+                  </div>
+                )}
+              </div>
             </motion.div>
 
             {/* Smooth Expanding Dynamic Amount Form */}
-            <AnimatePresence mode="wait" initial={false}>
-              {editingAmount ? (
+            <AnimatePresence initial={false}>
+              {editingAmount && (
                 <motion.form
                   key="qr-form"
                   initial={{ opacity: 0, height: 0 }}
@@ -278,46 +290,61 @@ export function MyQrPage() {
                 >
                   <div className="flex flex-col gap-3 rounded-xl border border-line bg-bg p-4">
                     <div className="flex flex-col gap-1.5">
-                      <label htmlFor="qr-amount" className="text-xs font-medium text-muted">
-                        Request Amount (VND)
-                      </label>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <label htmlFor="qr-amount" className="text-xs font-medium text-muted">
+                          Request Amount (VND)
+                        </label>
+                        {validationError && !validationError.startsWith('Note') && (
+                          <span role="alert" className="text-right text-xs font-medium text-danger">
+                            {validationError}
+                          </span>
+                        )}
+                      </div>
                       <input
                         id="qr-amount"
                         inputMode="numeric"
+                        maxLength={15}
                         placeholder="150,000"
                         value={draftAmount ? formatVndNumber(draftAmount) : ''}
-                        onChange={(e) => setDraftAmount(e.target.value.replace(/\D/g, ''))}
-                        className="tabular-mono min-h-10.5 w-full rounded-xl border border-line-strong bg-[var(--input-bg)] px-3.5 text-sm text-ink outline-none focus:border-accent"
+                        aria-invalid={Boolean(validationError && !validationError.startsWith('Note'))}
+                        onChange={(e) => {
+                          setDraftAmount(e.target.value.replace(/\D/g, ''));
+                          if (validationError) setValidationError('');
+                        }}
+                        className={`tabular-mono min-h-10.5 w-full rounded-xl border bg-[var(--input-bg)] px-3.5 text-sm text-ink outline-none ${
+                          validationError && !validationError.startsWith('Note')
+                            ? 'border-danger focus:border-danger'
+                            : 'border-line-strong focus:border-accent'
+                        }`}
                       />
                     </div>
 
                     <div className="flex flex-col gap-1.5">
                       <label
                         htmlFor="qr-note"
-                        className="flex items-center justify-between text-xs font-medium text-muted"
+                        className="flex items-baseline justify-between gap-2 text-xs font-medium text-muted"
                       >
-                        <span>Optional Memo</span>
-                        <span className="tabular-mono text-[11px]">{draftNote.length}/140</span>
+                        <span>Note (Optional)</span>
+                        {validationError.startsWith('Note') ? (
+                          <span role="alert" className="text-right text-xs font-medium text-danger">
+                            {validationError}
+                          </span>
+                        ) : (
+                          <span className="tabular-mono text-[11px]">{draftNote.length}/140</span>
+                        )}
                       </label>
                       <input
                         id="qr-note"
                         maxLength={140}
                         placeholder="Lunch split"
                         value={draftNote}
-                        onChange={(e) => setDraftNote(e.target.value)}
+                        onChange={(e) => {
+                          setDraftNote(e.target.value);
+                          if (validationError) setValidationError('');
+                        }}
                         className="min-h-10.5 w-full rounded-xl border border-line-strong bg-[var(--input-bg)] px-3.5 text-sm text-ink outline-none focus:border-accent"
                       />
                     </div>
-
-                    {validationError && (
-                      <div
-                        role="alert"
-                        className="rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-xs"
-                        style={{ color: 'var(--danger-ink)' }}
-                      >
-                        {validationError}
-                      </div>
-                    )}
 
                     <div className="flex gap-2 pt-1">
                       <motion.button
@@ -340,95 +367,22 @@ export function MyQrPage() {
                     </div>
                   </div>
                 </motion.form>
-              ) : (
-                <motion.div
-                  key="qr-btns"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.16 }}
-                  className="flex flex-wrap items-center justify-center gap-2"
-                >
-                  <motion.button
-                    type="button"
-                    whileHover={{ y: -1 }}
-                    whileTap={{ scale: 0.96 }}
-                    transition={FG_SPRING}
-                    onClick={() => {
-                      setDraftAmount(appliedAmount);
-                      setDraftNote(appliedNote);
-                      setEditingAmount(true);
-                    }}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-line bg-surface-2 px-4 text-xs font-semibold whitespace-nowrap text-ink transition-colors hover:border-line-strong hover:bg-surface-3 sm:min-h-9 sm:px-3.5"
-                  >
-                    <SlidersHorizontal size={14} />
-                    <span>{appliedAmount ? 'Edit Amount' : 'Set Amount'}</span>
-                  </motion.button>
-                  {appliedAmount && (
-                    <button
-                      type="button"
-                      onClick={handleClearAmount}
-                      className="inline-flex min-h-11 items-center gap-1 rounded-xl px-3 text-xs font-medium whitespace-nowrap text-muted transition hover:bg-[var(--hover-wash)] hover:text-ink sm:min-h-9"
-                    >
-                      <X size={14} />
-                      <span>Clear Amount</span>
-                    </button>
-                  )}
-                </motion.div>
               )}
             </AnimatePresence>
 
-            {/* Share & Save Action Bar */}
-            <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2">
-              <Magnet
-                padding={18}
-                magnetStrength={5}
-                maxOffset={4}
-                tilt={0}
-                scale={1.01}
-                wrapperClassName="w-full"
-                innerClassName="w-full"
-              >
-                <button
-                  type="button"
-                  onClick={handleDownloadPng}
-                  disabled={!qrDataUrl}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-action px-3 text-xs font-semibold whitespace-nowrap text-action-ink transition-colors hover:bg-action-hover disabled:opacity-50 sm:min-h-10"
-                >
-                  <Download size={14} />
-                  <span>Download PNG</span>
-                </button>
-              </Magnet>
-
-              <Magnet
-                padding={18}
-                magnetStrength={5}
-                maxOffset={4}
-                tilt={0}
-                scale={1.01}
-                wrapperClassName="w-full"
-                innerClassName="w-full"
-              >
-                <button
-                  type="button"
-                  onClick={() => handleCopy(webPaymentLink, 'link', 'Web payment link copied')}
-                  className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-accent-line bg-accent-soft px-3 text-xs font-semibold whitespace-nowrap text-accent transition-colors hover:bg-surface-3 sm:min-h-10"
-                >
-                  {copiedField === 'link' ? <Check size={14} className="text-success" /> : <Copy size={14} />}
-                  <span>Copy Payment Link</span>
-                </button>
-              </Magnet>
-
+            {/* Primary Save & Share Actions */}
+            <div className="grid w-full grid-cols-2 gap-2.5">
               <motion.button
                 type="button"
                 whileHover={{ y: -1 }}
                 whileTap={{ scale: 0.97 }}
                 transition={FG_SPRING}
-                onClick={() => handleCopy(payload, 'code', 'Payment code copied')}
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold whitespace-nowrap text-ink transition-colors hover:border-line-strong hover:bg-surface-3 sm:min-h-10"
+                onClick={handleDownloadPng}
+                disabled={!qrDataUrl}
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-action px-3 text-xs font-semibold whitespace-nowrap text-action-ink transition-colors hover:bg-action-hover disabled:opacity-50"
               >
-                {copiedField === 'code' ? <Check size={14} className="text-success" /> : <Copy size={14} />}
-                <span>Copy QR Code</span>
+                <Download size={15} />
+                <span>Save QR</span>
               </motion.button>
 
               <motion.button
@@ -436,43 +390,81 @@ export function MyQrPage() {
                 whileHover={{ y: -1 }}
                 whileTap={{ scale: 0.97 }}
                 transition={FG_SPRING}
-                onClick={() => handleCopy(user.email, 'email', 'Email copied')}
-                className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-2 px-3 text-xs font-semibold whitespace-nowrap text-ink transition-colors hover:border-line-strong hover:bg-surface-3 sm:min-h-10"
+                onClick={() => handleCopy(webPaymentLink, 'link', 'Payment link copied')}
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-accent-line bg-accent-soft px-3 text-xs font-semibold whitespace-nowrap text-accent transition-colors hover:bg-surface-3"
               >
-                {copiedField === 'email' ? (
-                  <Check size={14} className="text-success" />
+                {copiedField === 'link' ? (
+                  <Check size={15} className="text-success" />
                 ) : (
-                  <Copy size={14} />
+                  <Link2 size={15} />
                 )}
-                <span>Copy Email</span>
+                <span>{copiedField === 'link' ? 'Copied' : 'Share Link'}</span>
               </motion.button>
             </div>
 
-            {/* Selectable Payload Fallback + Wallet ID Footer */}
-            <div className="flex w-full flex-col gap-2 border-t border-line pt-3.5 text-left">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="text-muted">Wallet ID</span>
-                <button
-                  type="button"
-                  onClick={() => handleCopy(walletId, 'wallet', 'Wallet ID copied')}
-                  className="tabular-mono inline-flex items-center gap-1.5 text-ink transition-colors hover:text-accent"
-                >
-                  <span>{walletId.slice(0, 20)}…</span>
-                  {copiedField === 'wallet' ? (
-                    <Check size={13} className="text-success" />
-                  ) : (
-                    <Copy size={13} />
-                  )}
-                </button>
-              </div>
-              <input
-                type="text"
-                readOnly
-                aria-label="FinGuard payment URI"
-                value={payload}
-                onFocus={(e) => e.currentTarget.select()}
-                className="tabular-mono w-full rounded-lg border border-line bg-bg px-2.5 py-1.5 text-[11px] text-muted outline-none"
-              />
+            {/* Minimalist Quick Utility Row (Bare Icons + Short Labels, Matching Home) */}
+            <div className="grid w-full grid-cols-3 gap-1 border-t border-line pt-3.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftAmount(appliedAmount);
+                  setDraftNote(appliedNote);
+                  setEditingAmount((prev) => !prev);
+                }}
+                className="group flex min-h-13 flex-col items-center justify-center gap-1.5 rounded-xl px-1 py-2 text-center transition-colors hover:bg-[var(--hover-wash)]"
+              >
+                <SlidersHorizontal size={17} strokeWidth={1.85} className="text-accent" />
+                <span className="text-[11px] leading-none font-medium text-muted group-hover:text-ink">
+                  {appliedAmount ? 'Edit Amount' : 'Set Amount'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleCopy(payload, 'code', 'Payment code copied')}
+                className="group flex min-h-13 flex-col items-center justify-center gap-1.5 rounded-xl px-1 py-2 text-center transition-colors hover:bg-[var(--hover-wash)]"
+              >
+                {copiedField === 'code' ? (
+                  <Check size={17} strokeWidth={2} className="text-success" />
+                ) : (
+                  <Copy size={17} strokeWidth={1.85} className="text-accent" />
+                )}
+                <span className="text-[11px] leading-none font-medium text-muted group-hover:text-ink">
+                  {copiedField === 'code' ? 'Copied' : 'Copy Code'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleCopy(user.email, 'email', 'Email copied')}
+                className="group flex min-h-13 flex-col items-center justify-center gap-1.5 rounded-xl px-1 py-2 text-center transition-colors hover:bg-[var(--hover-wash)]"
+              >
+                {copiedField === 'email' ? (
+                  <Check size={17} strokeWidth={2} className="text-success" />
+                ) : (
+                  <Mail size={17} strokeWidth={1.85} className="text-accent" />
+                )}
+                <span className="text-[11px] leading-none font-medium text-muted group-hover:text-ink">
+                  {copiedField === 'email' ? 'Copied' : 'Copy Email'}
+                </span>
+              </button>
+            </div>
+
+            {/* Clean Wallet ID Footer */}
+            <div className="flex w-full items-center justify-between gap-2 border-t border-line pt-3 text-xs">
+              <span className="text-muted">Wallet ID</span>
+              <button
+                type="button"
+                onClick={() => handleCopy(walletId, 'wallet', 'Wallet ID copied')}
+                className="tabular-mono inline-flex items-center gap-1.5 font-medium text-ink transition-colors hover:text-accent"
+              >
+                <span>{walletId.slice(0, 14)}…</span>
+                {copiedField === 'wallet' ? (
+                  <Check size={13} className="text-success" />
+                ) : (
+                  <Copy size={13} />
+                )}
+              </button>
             </div>
           </div>
         </SpotlightCard>

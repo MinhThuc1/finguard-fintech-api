@@ -10,7 +10,7 @@
 - **Optional Query Param**: `?suggestedAmount=<int>` (e.g., passed from `SCR-05` insufficient-balance shortfall; pre-fills input if valid integer, clamped cleanly with notice if below `topUpMin`)
 - **Entry Guards**:
   - `AuthGuard`
-  - `ActiveWalletGuard` — if `wallet.status === 'FROZEN'`, display **Frozen Wallet Lock View** with **Back to Home** button instead of the form.
+  - `ActiveWalletGuard` — if `wallet.status === 'FROZEN'`, display **Frozen Wallet Lock View** cleanly beneath the `← Home` header (no duplicate Back to Home button).
 - **Exit Conditions**: Successful `POST /payments/top-up` (`201`/`200`) → navigate immediately to `SCR-04` (`/top-up/:paymentId`), passing the returned `payment` in router state for instant render.
 
 ---
@@ -22,10 +22,10 @@ Centered single-column transaction card (`max-width: 560px`) with Back header:
 | Component | Description |
 | :--- | :--- |
 | **Top Header** | Back button (`← Home`) + title **Top Up Wallet** + subtle badge **SePay Bank Transfer / VietQR**. |
-| **Current Balance Pill** | Compact reference row showing current VND balance (`Current balance: 1,250,000 VND`) and funding channel (`SePay Virtual Account · 0 VND fee`). |
-| **Amount Input Box** | Large `DM Mono` formatted integer input (`inputMode="numeric"`) with `VND` suffix and inline **Clear** button. Strips non-digits automatically; formats thousands separators as user types. |
+| **Funding Channel & Current Balance Card** | MoMo-style funding source row displaying **SePay Virtual Account / VietQR** (`0 VND fee`), current live VND balance (`Current balance: 1,250,000 VND`), and wallet status badge. |
+| **Amount Input Box** | Large centered `DM Mono` formatted integer input (`inputMode="numeric"`) with `VND` suffix and inline **Clear** button. Strips non-digits automatically; formats thousands separators as user types. |
 | **Quick Amount Chips Grid (3×2)** | One-tap chips: `50,000`, `100,000`, `200,000`, `500,000`, `1,000,000`, `2,000,000` VND. Active chip gets gold outline/fill. |
-| **Limits & Fee Summary Strip** | Displays server-configured bounds (`Min 10,000 VND · Max 50,000,000 VND`), processing fee (`0 VND`), and projected balance after top-up. |
+| **Limits & Projected Balance Summary** | Displays server-configured bounds (`Min 10,000 VND · Max 50,000,000 VND`), processing fee (`0 VND`), and projected balance after top-up (`BigInt(balance) + BigInt(amount)`). |
 | **Active Pending Notice** *(conditional)* | If `activePendingPayment` already exists, shows an info strip (*"You already have an active pending top-up for 500,000 VND."*) with a **Resume Existing Order** link so users don't accidentally create duplicates. |
 | **Error Alert** | `role="alert"` container for validation, limit, concurrent-cap (`409`), or SePay upstream (`502`) errors. |
 | **Primary CTA** | Full-width gold button **Continue to Payment Instructions** (disabled until amount is valid; shows `Creating SePay order…` during flight). |

@@ -23,6 +23,7 @@
 | Component | Description |
 | :--- | :--- |
 | **Header & Primary Tabs** | Page title **Activity** + segmented tabs: **Wallet Ledger** (`WalletTransaction` — all balance-affecting entries) and **Top-Up Orders** (`Payment` — all SePay attempts including `PENDING`, `EXPIRED`, `CANCELLED`, `FAILED`). |
+| **Period Cashflow Summary Strip** | MoMo-style horizontal summary bar displaying **Money In** (`+X VND`, emerald), **Money Out** (`-Y VND`, neutral/danger), and **Net** for the active ledger view (`ADR-014`). |
 | **Filter Bar (Ledger Tab)** | Type filter chips (`All`, `Top-Up`, `Received`, `Sent`, `Refund`, `Adjustment`), Date Range picker (`From` / `To`), Search box (matches `referenceId` or memo/description, 300ms debounce), and **Clear Filters** button. |
 | **Filter Bar (Top-Up Orders Tab)** | Status filter chips (`All`, `Pending`, `Paid`, `Expired`, `Cancelled`, `Failed`). |
 | **Date-Grouped Ledger List** | Chronological list grouped under sticky date headers (`Today`, `Yesterday`, `Nov 28, 2026`). Each row displays: type icon, title (`Top-Up via SePay`, `Sent to Minh Tran`, `Received from Alex`, `Admin Refund`, `Balance Adjustment`), memo snippet, time (`HH:mm`), signed `DM Mono` VND amount (`+500,000 VND` / `-250,000 VND`), and subtle `Bal: 1,250,000 VND`. |

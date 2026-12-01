@@ -14,18 +14,18 @@
 
 ## 2. Layout & UI Components
 
-MoMo-style single-glance hierarchy rendered in FinGuard's warm-black-gold design system:
+MoMo-style 5-zone single-glance hierarchy (`ADR-014`) rendered in FinGuard's Obsidian Dark / Warm Alabaster Light + Champagne Gold design system:
 
 | Component | Description |
 | :--- | :--- |
-| **Greeting Header** | Displays `"Welcome back, {fullName}"`, masked/plain email subtitle, manual **Refresh** icon button, and (on mobile for `ADMIN` users) an **Admin Console** badge link. |
+| **Zone 1 · Compact Profile Header** | Left: clickable user initials avatar (`/me`), `"Good day, {firstName}"` greeting, and email + live wallet status dot. Right: manual **Sync/Refresh** button and mobile Theme toggle (no duplicate `My QR` button in header since `My QR` sits in the 4-tile action strip directly below). |
 | **Frozen Wallet Alert Banner** *(conditional)* | Full-width high-contrast `--danger` / amber-tinted banner when `wallet.status === 'FROZEN'`: *"Your wallet is currently frozen. You can view your balance and transaction history, but top-ups and transfers are disabled."* |
-| **VND Balance Hero Card** | Primary elevated surface (`--surface` with subtle gold accent border) displaying: **Available Balance** label, **Eye Mask Toggle** (`aria-pressed`), exact formatted integer VND balance in large `DM Mono` tabular numerals (or `•••••• VND` when hidden), `VND` currency pill, `ACTIVE` / `FROZEN` status badge, and compact daily outgoing transfer usage subtitle (*"Daily transfer remaining: 99,500,000 VND"*). |
-| **Quick Action Strip** | Inline pill/grid actions inside Balance Hero (**Add Money**, **Send**, **Scan QR**, **My QR**). When `FROZEN`, **Add Money**, **Send**, and **Scan QR** display locked visual state + helper tooltip while **My QR** stays openable (showing receive-blocked warning inside `SCR-06`). |
-| **Quick Send Contacts & Wallet Summary** *(right column on desktop `>= 1040px`, stacked below on mobile)* | 1-tap **Quick Send** recent contact avatars (clicking jumps straight to `SCR-05` Step 2 with fresh server `recipient-lookup`) + honest **Wallet Summary** showing Money In / Money Out (computed from ledger rows) and Daily Transfer Limit progress bar (`ADR-013`). |
-| **Get Started Checklist** *(conditional — new `0 VND` wallet)* | Compact dismissible onboarding card for brand-new empty wallets guiding two actions: **Add your first VND via VietQR** (`SCR-03`) and **Set up optional 6-digit Transfer PIN** (`SCR-09`) (`ADR-013`). |
+| **Zone 2 · VND Balance Hero Card** | Primary elevated surface (`SpotlightCard` with gold accent border) displaying: **Available Balance** label, **Eye Mask Toggle** (`aria-pressed`), exact formatted integer VND balance in large `DM Mono` tabular numerals (or `•••••• VND` when hidden), `VND` currency pill, `ACTIVE` / `FROZEN` status badge, and compact daily outgoing transfer cap subtitle. |
+| **Zone 3 · Minimalist 4-Tile Core Action Strip** | MoMo-style equal-width **4-column core utility strip** with bare icons and short 1-line labels (**Top Up** → `/top-up`, **Send** → `/transfer`, **Scan** → `/qr/scan`, **My QR** → `/qr/receive`) — single canonical home-screen trigger for each money action (no duplicate buttons repeated in empty states or header). When `FROZEN`, `Top Up`, `Send`, and `Scan` display a bare lock indicator while remaining navigable to their `ActiveWalletGuard` lock view; `My QR` stays fully openable. |
+| **Zone 4 · Financial Summary & Quick Send** *(right column on desktop `>= 1024px`, stacked below on mobile)* | **Financial Summary Card**: Wallet Identity (`Wallet ID`, `VND`, `Role`), period **Money In / Money Out** cashflow summary (derived from ledger rows), and **Daily Transfer Cap** progress bar. Plus 1-tap **Quick Send** recent contact avatars (clicking jumps straight to `SCR-05` Step 2 via server `recipient-lookup`, `ADR-013`, without duplicating a `Send Money` link). |
+| **Get Started Checklist** *(conditional — new `0 VND` wallet)* | Compact dismissible onboarding card for brand-new empty wallets guiding key first actions (Share Receive QR / Top Up via VietQR / Review Limits & Security, `ADR-013`). |
 | **Pending Top-Up Resume Banner** *(conditional)* | Shown when `activePendingPayment !== null` and unexpired: gold-tinted surface displaying order amount (`500,000 VND`), `orderCode`, live countdown (`11:42 left`), and a **Resume Payment →** CTA navigating to `SCR-04`. |
-| **Recent Activity Section** | Section header (**Recent Activity** + **View All →** link to `/activity`) followed by up to `8` compact `WalletTransaction` rows (type icon, label, counterparty/description, relative/formatted timestamp, signed `DM Mono` VND amount, and `balanceAfter`). Clicking any row opens the **Transaction Receipt Drawer** (`SCR-08`). |
+| **Zone 5 · Recent Activity Feed** | Section header (**Recent Transactions** + **View All →** link to `/activity`) followed by up to `8` compact `WalletTransaction` rows (type icon, label, counterparty/description, timestamp, signed `DM Mono` VND amount, and `balanceAfter`). Clicking any row opens the **Transaction Receipt Drawer** (`SCR-08`). |
 
 ---
 
@@ -68,7 +68,7 @@ MoMo-style single-glance hierarchy rendered in FinGuard's warm-black-gold design
 | State | Behavior |
 | :--- | :--- |
 | **Loading (Initial)** | Skeleton placeholders matching Balance Card height, 4 quick action tiles, and 5 ledger rows (zero layout shift) |
-| **Empty (New Wallet)** | Balance displays `0 VND`; Recent Activity shows clean empty card (*"No transactions yet. Top up your VND wallet to get started."*) with **Top Up Now** primary button |
+| **Empty (New Wallet)** | Balance displays `0 VND`; Recent Activity shows clean empty card (*"No transactions yet. Your transfers and top-ups will appear here as soon as you make your first transaction."*) without duplicating the `Top Up` / `My QR` buttons from the Quick Access strip directly above |
 | **Error (API Failure)** | Partial-failure tolerant: if `/wallet` fails, render error card with **Retry** button; if only recent transactions fail, keep Balance Card live and show inline retry card inside Recent Activity |
 | **Success (Active)** | Full interactive dashboard; shows Pending Top-Up Banner if applicable |
 | **Special (`FROZEN`)** | Persistent Frozen Wallet Alert Banner; Top Up, Transfer, Scan QR show locked state; Balance & Activity remain fully readable |

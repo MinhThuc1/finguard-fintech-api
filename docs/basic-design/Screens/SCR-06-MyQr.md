@@ -32,7 +32,7 @@ Centered high-focus receive card (`max-width: 480px`):
 
 | Component | Description |
 | :--- | :--- |
-| **Top Header** | Back button (`← Home`) + title **My Receive QR** + quick toggle tab to **Scan QR** (`/qr/scan`). |
+| **Unified QR Hub Header** | Back button (`← Home`) + MoMo-style 1-tap segmented hub switcher (`Scan QR` `/qr/scan` ↔ **`My Receive QR`** `/qr/receive`) (`ADR-014`). |
 | **Frozen Wallet Warning** *(conditional)* | Shown when `wallet.status === 'FROZEN'`: *"Your wallet is frozen. Other FinGuard users cannot send transfers to this QR until your wallet is unfrozen."* |
 | **Receive QR Card** | Elevated dark card containing: user's **`fullName`**, `email`, FinGuard badge, and the QR code rendered inside a **solid `#ffffff` white quiet-zone box (`padding >= 20px`)** (`NFR-UX-04`). When dynamic amount is set, displays a gold pill above the QR (`Requested: 150,000 VND` + optional memo). |
 | **Preset Amount Controls** | Button **Set Amount** (opens inline/sheet form with integer VND amount + optional 140-char memo + **Apply to QR**). When active, shows **Edit Amount** and **Clear Amount** buttons. |
