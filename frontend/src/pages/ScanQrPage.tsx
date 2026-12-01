@@ -10,8 +10,8 @@ import { motion } from 'motion/react';
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FG_SPRING, MotionItem, MotionPage } from '../components/MotionPrimitives';
-import { PendingBeBanner } from '../components/PendingBeBanner';
 import { QrHubHeader } from '../components/QrHubHeader';
+import { extractApiErrorMessage, lookupTransferRecipient } from '../lib/finguard-api';
 import { formatVnd } from '../lib/format';
 import { parseFinGuardQrPayload, type QrParseResult } from '../lib/qr-parser';
 import { useAuthStore } from '../store/auth.store';
@@ -21,6 +21,7 @@ type ScanMode = 'camera' | 'upload' | 'paste';
 
 export function ScanQrPage() {
   const user = useAuthStore((s) => s.user);
+  const isStubSession = useAuthStore((s) => s.isStubSession);
   const showToast = useUiStore((s) => s.showToast);
   const navigate = useNavigate();
 
@@ -30,6 +31,7 @@ export function ScanQrPage() {
   const [pasteInput, setPasteInput] = useState('');
   const [uploadedFileName, setUploadedFileName] = useState('');
   const [parseResult, setParseResult] = useState<QrParseResult | null>(null);
+  const [verifyingQrRecipient, setVerifyingQrRecipient] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -120,8 +122,25 @@ export function ScanQrPage() {
     showToast(`Selected ${file.name} — use Paste Code to test a payment link now`);
   };
 
-  const handleOpenPrefilledTransfer = () => {
-    if (!parseResult || !parseResult.ok) return;
+  const handleOpenPrefilledTransfer = async () => {
+    if (!parseResult || !parseResult.ok || verifyingQrRecipient) return;
+
+    if (!isStubSession) {
+      setVerifyingQrRecipient(true);
+      try {
+        await lookupTransferRecipient({ walletId: parseResult.walletId });
+      } catch (err) {
+        setParseResult({
+          ok: false,
+          code: 'INVALID_FORMAT',
+          message: extractApiErrorMessage(err, 'Recipient wallet not found or unavailable'),
+        });
+        setVerifyingQrRecipient(false);
+        return;
+      }
+      setVerifyingQrRecipient(false);
+    }
+
     const params = new URLSearchParams({ walletId: parseResult.walletId });
     if (parseResult.amount) params.set('amount', parseResult.amount);
     if (parseResult.note) params.set('note', parseResult.note);
@@ -155,12 +174,6 @@ export function ScanQrPage() {
         </MotionItem>
       ) : (
         <div className="flex flex-col gap-4">
-          <MotionItem>
-            <PendingBeBanner
-              description="Instant recipient lookup from QR codes is coming soon. You can preview camera scanning and test FinGuard QR codes below."
-            />
-          </MotionItem>
-
           <MotionItem>
             <section className="fg-card flex flex-col gap-4 p-5 sm:p-6">
               {/* 3-Mode MoMo Web Scanner Tabs */}

@@ -8,6 +8,7 @@ const { ConfigService } = require('@nestjs/config');
 const { WalletService } = require('../dist/wallet/wallet.service.js');
 const { SepayService } = require('../dist/sepay/sepay.service.js');
 const { PaymentsService } = require('../dist/payments/payments.service.js');
+const { TransfersService } = require('../dist/transfers/transfers.service.js');
 
 function createConfigService(overrides = {}) {
   return new ConfigService({
@@ -298,4 +299,122 @@ test('PaymentsService.handleSepayWebhook deduplicates ProcessedWebhook and atomi
   assert.equal(duplicate.status, 'duplicate_ignored');
   assert.equal(state.walletBalance, 350000n);
   assert.equal(state.transactions.length, 1);
+});
+
+test('TransfersService.recipientLookup blocks self-transfer and frozen recipients', async () => {
+  const prisma = {
+    wallet: {
+      findUnique: async ({ where }) => {
+        if (where.userId === 'u-1') return { id: 'w-1' };
+        if (where.id === 'w-1') {
+          return {
+            id: 'w-1',
+            status: 'ACTIVE',
+            user: { id: 'u-1', email: 'a@example.com', fullName: 'A', status: 'ACTIVE' },
+          };
+        }
+        if (where.id === 'w-2') {
+          return {
+            id: 'w-2',
+            status: 'FROZEN',
+            user: { id: 'u-2', email: 'b@example.com', fullName: 'B', status: 'ACTIVE' },
+          };
+        }
+        return null;
+      },
+      findFirst: async () => ({
+        id: 'w-3',
+        status: 'ACTIVE',
+        user: { id: 'u-3', email: 'c@example.com', fullName: 'C', status: 'ACTIVE' },
+      }),
+    },
+  };
+
+  const service = new TransfersService(prisma, createConfigService());
+
+  await assert.rejects(
+    () => service.recipientLookup('u-1', { walletId: 'w-1' }),
+    (err) => err.getStatus() === 400 && err.getResponse().code === 'SELF_TRANSFER_NOT_ALLOWED',
+  );
+
+  await assert.rejects(
+    () => service.recipientLookup('u-1', { walletId: 'w-2' }),
+    (err) => err.getStatus() === 422 && err.getResponse().code === 'RECIPIENT_UNAVAILABLE',
+  );
+
+  const ok = await service.recipientLookup('u-1', { email: 'c@example.com' });
+  assert.equal(ok.recipient.walletId, 'w-3');
+  assert.equal(ok.recipient.fullName, 'C');
+});
+
+test('TransfersService.createTransfer atomically debits sender, credits receiver, and writes both ledgers', async () => {
+  const state = {
+    senderBalance: 500000n,
+    receiverBalance: 100000n,
+    ledgerEntries: [],
+  };
+
+  const txMock = {
+    $queryRaw: async () => [
+      { id: 'w-1', userId: 'u-1', balance: state.senderBalance, currency: 'VND', status: 'ACTIVE' },
+      { id: 'w-2', userId: 'u-2', balance: state.receiverBalance, currency: 'VND', status: 'ACTIVE' },
+    ],
+    user: {
+      findUnique: async ({ where }) =>
+        where.id === 'u-1'
+          ? { id: 'u-1', status: 'ACTIVE' }
+          : { id: 'u-2', fullName: 'Bob', email: 'bob@example.com', status: 'ACTIVE' },
+    },
+    walletTransaction: {
+      aggregate: async () => ({ _sum: { amount: 0n } }),
+      createMany: async ({ data }) => {
+        state.ledgerEntries.push(...data);
+        return { count: data.length };
+      },
+    },
+    wallet: {
+      update: async ({ where, data }) => {
+        if (where.id === 'w-1') state.senderBalance = data.balance;
+        if (where.id === 'w-2') state.receiverBalance = data.balance;
+        return { id: where.id, balance: data.balance };
+      },
+    },
+    transfer: {
+      create: async ({ data }) => ({
+        id: 'tr-1',
+        ...data,
+        createdAt: new Date('2026-12-01T12:00:00.000Z'),
+      }),
+    },
+  };
+
+  const prisma = {
+    wallet: {
+      findUnique: async () => ({
+        id: 'w-1',
+        balance: state.senderBalance,
+        currency: 'VND',
+        status: 'ACTIVE',
+      }),
+    },
+    transfer: { findUnique: async () => null },
+    $transaction: async (fn) => fn(txMock),
+  };
+
+  const service = new TransfersService(prisma, createConfigService());
+  const res = await service.createTransfer('u-1', {
+    receiverWalletId: 'w-2',
+    amount: '150000',
+    note: 'Lunch split',
+    idempotencyKey: '550e8400-e29b-41d4-a716-446655440000',
+  });
+
+  assert.equal(res.idempotentReplay, false);
+  assert.equal(res.transfer.status, 'COMPLETED');
+  assert.equal(res.transfer.balanceAfter, '350000');
+  assert.equal(state.senderBalance, 350000n);
+  assert.equal(state.receiverBalance, 250000n);
+  assert.equal(state.ledgerEntries.length, 2);
+  assert.equal(state.ledgerEntries[0].type, 'TRANSFER_OUT');
+  assert.equal(state.ledgerEntries[1].type, 'TRANSFER_IN');
 });

@@ -15,7 +15,7 @@ import {
   Users,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ThemeToggleButton } from '../components/AppShell';
 import { FG_EASE, FG_SPRING, MotionItem, MotionPage } from '../components/MotionPrimitives';
@@ -23,11 +23,11 @@ import CountUp from '../components/react-bits/CountUp';
 import GlareHover from '../components/react-bits/GlareHover';
 import ShinyText from '../components/react-bits/ShinyText';
 import SpotlightCard from '../components/react-bits/SpotlightCard';
-import { apiClient } from '../lib/api-client';
+import { fetchWalletSummary, fetchWalletTransactions } from '../lib/finguard-api';
 import { DEFAULT_VND_LIMITS, formatVnd, formatVndNumber, getInitials } from '../lib/format';
 import { useAuthStore } from '../store/auth.store';
 import { useUiStore } from '../store/ui.store';
-import type { AuthUser } from '../types';
+import type { WalletLimits, WalletTransactionItem } from '../types';
 
 export function WalletHomePage() {
   const user = useAuthStore((s) => s.user);
@@ -39,6 +39,8 @@ export function WalletHomePage() {
   const showToast = useUiStore((s) => s.showToast);
 
   const [syncing, setSyncing] = useState(false);
+  const [recentTxs, setRecentTxs] = useState<WalletTransactionItem[]>([]);
+  const [limits, setLimits] = useState<WalletLimits | null>(null);
   const [onboardingDismissed, setOnboardingDismissed] = useState(() =>
     typeof window !== 'undefined'
       ? window.localStorage.getItem('finguard-onboarding-dismissed') === 'true'
@@ -49,6 +51,69 @@ export function WalletHomePage() {
     window.localStorage.setItem('finguard-onboarding-dismissed', 'true');
     setOnboardingDismissed(true);
   };
+
+  const loadLiveWalletData = useCallback(
+    async (showSyncedToast: boolean) => {
+      if (isStubSession) {
+        if (showSyncedToast) {
+          showToast('Stub session active — showing local preview balance');
+        }
+        return;
+      }
+
+      setSyncing(true);
+      try {
+        const [summary, txPage] = await Promise.all([
+          fetchWalletSummary(),
+          fetchWalletTransactions({ page: 1, limit: 8 }),
+        ]);
+        const currentUser = useAuthStore.getState().user;
+        if (currentUser) {
+          setUser({ ...currentUser, wallet: summary.wallet });
+        }
+        setLimits(summary.limits);
+        setRecentTxs(txPage.items);
+        if (showSyncedToast) {
+          showToast('Wallet balance synced');
+        }
+      } catch {
+        if (showSyncedToast) {
+          showToast('Unable to refresh wallet right now');
+        }
+      } finally {
+        setSyncing(false);
+      }
+    },
+    [isStubSession, setUser, showToast],
+  );
+
+  useEffect(() => {
+    void loadLiveWalletData(false);
+  }, [loadLiveWalletData]);
+
+  const { moneyIn, moneyOut, quickContacts } = useMemo(() => {
+    let totalIn = 0n;
+    let totalOut = 0n;
+    const contactMap = new Map<string, { walletId: string; fullName: string; email: string }>();
+
+    for (const tx of recentTxs) {
+      const amt = BigInt(tx.amount);
+      if (tx.direction === 'CREDIT') {
+        totalIn += amt;
+      } else {
+        totalOut += amt;
+        if (tx.type === 'TRANSFER_OUT' && tx.counterparty && !contactMap.has(tx.counterparty.walletId)) {
+          contactMap.set(tx.counterparty.walletId, tx.counterparty);
+        }
+      }
+    }
+
+    return {
+      moneyIn: totalIn,
+      moneyOut: totalOut,
+      quickContacts: Array.from(contactMap.values()).slice(0, 4),
+    };
+  }, [recentTxs]);
 
   if (!user) return null;
 
@@ -68,21 +133,8 @@ export function WalletHomePage() {
   const canAnimateCount =
     rawBalanceBigInt >= 0n && rawBalanceBigInt <= BigInt(Number.MAX_SAFE_INTEGER);
 
-  const handleSync = async () => {
-    if (isStubSession) {
-      showToast('Stub session active — showing local preview balance');
-      return;
-    }
-    setSyncing(true);
-    try {
-      const { data } = await apiClient.get<{ user: AuthUser }>('/auth/me');
-      setUser(data.user);
-      showToast('Wallet balance synced');
-    } catch {
-      showToast('Unable to refresh wallet right now');
-    } finally {
-      setSyncing(false);
-    }
+  const handleSync = () => {
+    void loadLiveWalletData(true);
   };
 
   const handleCopyWalletId = async () => {
@@ -396,16 +448,67 @@ export function WalletHomePage() {
                 </Link>
               </div>
 
-              <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-line-strong bg-bg px-5 py-8 text-center">
-                <Activity size={24} className="text-muted" aria-hidden="true" />
-                <div className="max-w-[38ch]">
-                  <p className="m-0 text-sm font-semibold text-ink">No transactions yet</p>
-                  <p className="mt-1 mb-0 text-xs leading-relaxed text-muted">
-                    Your transfers and top-ups will appear here as soon as you make your first
-                    transaction.
-                  </p>
+              {recentTxs.length === 0 ? (
+                <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-line-strong bg-bg px-5 py-8 text-center">
+                  <Activity size={24} className="text-muted" aria-hidden="true" />
+                  <div className="max-w-[38ch]">
+                    <p className="m-0 text-sm font-semibold text-ink">No transactions yet</p>
+                    <p className="mt-1 mb-0 text-xs leading-relaxed text-muted">
+                      Your transfers and top-ups will appear here as soon as you make your first
+                      transaction.
+                    </p>
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <ul className="m-0 flex list-none flex-col divide-y divide-line p-0">
+                  {recentTxs.map((tx) => {
+                    const isCredit = tx.direction === 'CREDIT';
+                    const title = tx.counterparty
+                      ? `${isCredit ? 'From' : 'To'} ${tx.counterparty.fullName}`
+                      : tx.type === 'TOP_UP'
+                        ? 'SePay Top-Up'
+                        : tx.type.replace('_', ' ');
+                    return (
+                      <li
+                        key={tx.id}
+                        className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span
+                            className={`inline-grid h-9 w-9 shrink-0 place-items-center rounded-xl border ${
+                              isCredit
+                                ? 'border-success-line bg-success-soft text-success'
+                                : 'border-line bg-surface-2 text-ink'
+                            }`}
+                          >
+                            {isCredit ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate text-xs font-semibold text-ink">{title}</div>
+                            <div className="truncate text-[11px] text-muted">
+                              {tx.description || new Date(tx.createdAt).toLocaleString()}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div
+                            className={`tabular-mono text-xs font-semibold ${
+                              isCredit ? 'text-success' : 'text-ink'
+                            }`}
+                          >
+                            {hideBalance
+                              ? '••••'
+                              : `${isCredit ? '+' : '-'}${formatVnd(tx.amount)}`}
+                          </div>
+                          <div className="tabular-mono text-[10px] text-muted-subtle">
+                            {new Date(tx.createdAt).toLocaleDateString()}
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </section>
           </MotionItem>
         </div>
@@ -429,7 +532,7 @@ export function WalletHomePage() {
                     <span>Money In</span>
                   </div>
                   <div className="tabular-mono mt-1 text-sm font-semibold text-ink">
-                    {hideBalance ? '••••' : '0 VND'}
+                    {hideBalance ? '••••' : formatVnd(moneyIn)}
                   </div>
                 </div>
                 <div className="rounded-xl border border-line bg-bg p-3">
@@ -438,24 +541,39 @@ export function WalletHomePage() {
                     <span>Money Out</span>
                   </div>
                   <div className="tabular-mono mt-1 text-sm font-semibold text-ink">
-                    {hideBalance ? '••••' : '0 VND'}
+                    {hideBalance ? '••••' : formatVnd(moneyOut)}
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-line bg-bg p-3.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted">Daily Transfer Limit</span>
-                  <span className="tabular-mono font-medium text-ink">0% used</span>
-                </div>
-                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-                  <div className="h-full w-0 rounded-full bg-accent" />
-                </div>
-                <div className="tabular-mono mt-1.5 flex items-center justify-between text-[11px] text-muted-subtle">
-                  <span>0 VND</span>
-                  <span>{formatVnd(DEFAULT_VND_LIMITS.transferDailyLimit)}</span>
-                </div>
-              </div>
+              {(() => {
+                const dailyLimit = BigInt(
+                  limits?.transferDailyLimit ?? DEFAULT_VND_LIMITS.transferDailyLimit,
+                );
+                const dailyUsed = BigInt(limits?.transferDailyUsed ?? '0');
+                const usedPct =
+                  dailyLimit > 0n
+                    ? Math.min(100, Number((dailyUsed * 100n) / dailyLimit))
+                    : 0;
+                return (
+                  <div className="rounded-xl border border-line bg-bg p-3.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted">Daily Transfer Limit</span>
+                      <span className="tabular-mono font-medium text-ink">{usedPct}% used</span>
+                    </div>
+                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+                      <div
+                        className="h-full rounded-full bg-accent transition-all"
+                        style={{ width: `${usedPct}%` }}
+                      />
+                    </div>
+                    <div className="tabular-mono mt-1.5 flex items-center justify-between text-[11px] text-muted-subtle">
+                      <span>{formatVnd(dailyUsed)}</span>
+                      <span>{formatVnd(dailyLimit)}</span>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="flex items-center justify-between gap-2 border-t border-line pt-3 text-xs">
                 <span className="text-muted">Wallet ID</span>
@@ -479,9 +597,31 @@ export function WalletHomePage() {
                 <h2 className="m-0 text-[15px] font-semibold text-ink">Quick Send</h2>
               </div>
 
-              <div className="rounded-xl border border-dashed border-line bg-bg px-3.5 py-4 text-xs leading-relaxed text-muted">
-                People you send money to will appear here for one-tap repeat transfers.
-              </div>
+              {quickContacts.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-line bg-bg px-3.5 py-4 text-xs leading-relaxed text-muted">
+                  People you send money to will appear here for one-tap repeat transfers.
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  {quickContacts.map((contact) => (
+                    <Link
+                      key={contact.walletId}
+                      to={`/transfer?walletId=${encodeURIComponent(contact.walletId)}`}
+                      className="flex items-center gap-2 rounded-xl border border-line bg-bg p-2.5 text-left transition-colors hover:border-accent-line hover:bg-surface-2"
+                    >
+                      <span className="tabular-mono inline-grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-accent-line bg-accent-soft text-[11px] font-semibold text-accent">
+                        {getInitials(contact.fullName)}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold text-ink">
+                          {contact.fullName}
+                        </div>
+                        <div className="truncate text-[10px] text-muted">{contact.email}</div>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              )}
             </section>
           </MotionItem>
         </aside>

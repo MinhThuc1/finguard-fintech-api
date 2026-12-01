@@ -15,10 +15,15 @@ import {
   Wallet,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useEffect, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FG_SPRING, MotionItem, MotionPage } from '../components/MotionPrimitives';
 import SpotlightCard from '../components/react-bits/SpotlightCard';
+import {
+  changeAccountPassword,
+  extractApiErrorMessage,
+  fetchWalletSummary,
+} from '../lib/finguard-api';
 import {
   DEFAULT_VND_LIMITS,
   formatVnd,
@@ -27,10 +32,14 @@ import {
 } from '../lib/format';
 import { useAuthStore } from '../store/auth.store';
 import { useUiStore } from '../store/ui.store';
+import type { WalletLimits } from '../types';
 
 export function SecurityPage() {
   const user = useAuthStore((s) => s.user);
   const accessToken = useAuthStore((s) => s.accessToken);
+  const isStubSession = useAuthStore((s) => s.isStubSession);
+  const setSession = useAuthStore((s) => s.setSession);
+  const setUser = useAuthStore((s) => s.setUser);
   const clearSession = useAuthStore((s) => s.clearSession);
   const theme = useUiStore((s) => s.theme);
   const setTheme = useUiStore((s) => s.setTheme);
@@ -40,6 +49,12 @@ export function SecurityPage() {
   const navigate = useNavigate();
 
   const [copiedId, setCopiedId] = useState(false);
+  const [limits, setLimits] = useState<WalletLimits | null>(null);
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(() =>
     getJwtSecondsRemaining(accessToken),
   );
@@ -50,6 +65,19 @@ export function SecurityPage() {
     const timer = window.setInterval(tick, 15_000);
     return () => window.clearInterval(timer);
   }, [accessToken]);
+
+  useEffect(() => {
+    if (isStubSession) return;
+    fetchWalletSummary()
+      .then((summary) => {
+        setLimits(summary.limits);
+        const currentUser = useAuthStore.getState().user;
+        if (currentUser) {
+          setUser({ ...currentUser, wallet: summary.wallet });
+        }
+      })
+      .catch(() => undefined);
+  }, [isStubSession, setUser]);
 
   if (!user) return null;
 
@@ -78,6 +106,30 @@ export function SecurityPage() {
     clearSession(false);
     showToast('Signed out of FinGuard');
     navigate('/auth', { replace: true });
+  };
+
+  const handlePasswordSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (savingPassword) return;
+    if (isStubSession) {
+      showToast('Sign in with a real account to change your password');
+      return;
+    }
+
+    setSavingPassword(true);
+    setPasswordError('');
+    try {
+      const res = await changeAccountPassword({ currentPassword, newPassword });
+      setSession(res.accessToken, user);
+      setCurrentPassword('');
+      setNewPassword('');
+      setShowPasswordForm(false);
+      showToast('Password updated successfully');
+    } catch (err) {
+      setPasswordError(extractApiErrorMessage(err, 'Failed to update password'));
+    } finally {
+      setSavingPassword(false);
+    }
   };
 
   return (
@@ -195,27 +247,43 @@ export function SecurityPage() {
               <div className="flex flex-col items-start gap-1 border-b border-line px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                 <span className="text-muted">SePay Top-Up Bounds</span>
                 <span className="tabular-mono font-medium text-ink">
-                  {formatVnd(DEFAULT_VND_LIMITS.topUpMin)} – {formatVnd(DEFAULT_VND_LIMITS.topUpMax)}
+                  {formatVnd(limits?.topUpMin ?? DEFAULT_VND_LIMITS.topUpMin)} –{' '}
+                  {formatVnd(limits?.topUpMax ?? DEFAULT_VND_LIMITS.topUpMax)}
                 </span>
               </div>
               <div className="flex flex-col items-start gap-1 border-b border-line px-3.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                 <span className="text-muted">P2P Per-Transfer Limit</span>
                 <span className="tabular-mono font-medium text-ink">
-                  {formatVnd(DEFAULT_VND_LIMITS.transferMin)} –{' '}
-                  {formatVnd(DEFAULT_VND_LIMITS.transferMaxPerTx)}
+                  {formatVnd(limits?.transferMin ?? DEFAULT_VND_LIMITS.transferMin)} –{' '}
+                  {formatVnd(limits?.transferMaxPerTx ?? DEFAULT_VND_LIMITS.transferMaxPerTx)}
                 </span>
               </div>
-              <div className="flex flex-col gap-2 px-3.5 py-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted">Daily Outgoing Cap (UTC+7)</span>
-                  <span className="tabular-mono font-medium text-ink">
-                    0 / {formatVnd(DEFAULT_VND_LIMITS.transferDailyLimit)}
-                  </span>
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-                  <div className="h-full w-0 rounded-full bg-accent" />
-                </div>
-              </div>
+              {(() => {
+                const dailyLimit = BigInt(
+                  limits?.transferDailyLimit ?? DEFAULT_VND_LIMITS.transferDailyLimit,
+                );
+                const dailyUsed = BigInt(limits?.transferDailyUsed ?? '0');
+                const usedPct =
+                  dailyLimit > 0n
+                    ? Math.min(100, Number((dailyUsed * 100n) / dailyLimit))
+                    : 0;
+                return (
+                  <div className="flex flex-col gap-2 px-3.5 py-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-muted">Daily Outgoing Cap (UTC+7)</span>
+                      <span className="tabular-mono font-medium text-ink">
+                        {formatVnd(dailyUsed)} / {formatVnd(dailyLimit)}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+                      <div
+                        className="h-full rounded-full bg-accent transition-all"
+                        style={{ width: `${usedPct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </section>
         </MotionItem>
@@ -282,20 +350,63 @@ export function SecurityPage() {
                 </span>
               </div>
 
-              {/* Coming Soon Row 4: Account Password Change */}
-              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-                <div className="flex items-start gap-3">
-                  <KeyRound size={16} className="mt-0.5 shrink-0 text-muted" />
-                  <div>
-                    <div className="text-xs font-semibold text-ink">Change Password</div>
-                    <div className="mt-0.5 text-[11px] text-muted">
-                      Update your account password anytime.
+              {/* Live Row 4: Account Password Change */}
+              <div className="px-4 py-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <KeyRound size={16} className="mt-0.5 shrink-0 text-accent" />
+                    <div>
+                      <div className="text-xs font-semibold text-ink">Change Password</div>
+                      <div className="mt-0.5 text-[11px] text-muted">
+                        Update your account password anytime.
+                      </div>
                     </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPasswordError('');
+                      setShowPasswordForm((prev) => !prev);
+                    }}
+                    className="rounded-lg border border-line bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-3"
+                  >
+                    {showPasswordForm ? 'Close' : 'Update'}
+                  </button>
                 </div>
-                <span className="tabular-mono rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[10px] font-medium text-muted uppercase">
-                  Coming soon
-                </span>
+
+                {showPasswordForm && (
+                  <form onSubmit={handlePasswordSubmit} className="mt-3 flex flex-col gap-2.5 border-t border-line pt-3">
+                    <input
+                      type="password"
+                      required
+                      placeholder="Current password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
+                    />
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      placeholder="New password (8+ chars, upper/lower/number/special)"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
+                    />
+                    {passwordError && (
+                      <p role="alert" className="m-0 text-xs font-medium text-danger">
+                        {passwordError}
+                      </p>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={savingPassword}
+                      className="inline-flex min-h-9 items-center justify-center rounded-xl bg-action px-4 text-xs font-semibold text-action-ink hover:bg-action-hover disabled:opacity-50"
+                    >
+                      {savingPassword ? 'Updating...' : 'Save New Password'}
+                    </button>
+                  </form>
+                )}
               </div>
             </div>
           </section>
