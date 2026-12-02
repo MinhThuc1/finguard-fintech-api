@@ -146,3 +146,36 @@ These ADRs lock the product, domain, and architectural decisions that shape Phas
   3. **MoMo Page Arrangement with FinGuard Brand Tokens**: Adopt MoMo's vertical section hierarchy across `SCR-02`, `SCR-03`, `SCR-05`, `SCR-06`, `SCR-07`, `SCR-08`, and `SCR-09` while preserving FinGuard's **Obsidian Dark / Warm Alabaster Light + Champagne Gold** palette (`ADR-008`, `ADR-012`) and strictly excluding out-of-scope super-app promos, bill pay, and AI chatbots (`ADR-001`, `docs/PROJECT_CONTEXT.md`).
   4. **Navigable Full-Shell Delivery with Honest BE Pending Gates**: Render all core MoMo-arranged routes cleanly in `frontend/src/` right away so users and reviewers can inspect the full IA and client-side workflows (`Auth`, live balance sync, `My Receive QR`, `BigInt` validation, shortfall deep-links, `finguard://pay` / VietQR parser, `Me` Profile & Security Center), while gating actions backed by unbuilt backend endpoints with explicit, non-alarmist **BE Pending** notices instead of firing broken `404` requests.
 - **Consequences**: Aligns FinGuard's screen specs and live React web app with familiar Vietnamese e-wallet ergonomics while staying 100% honest about current backend API readiness and P2S scope boundaries.
+
+---
+
+## ADR-015: Living Release Versioning (`v1.0` / `v1.1` / `v2.0`) & Complete Screen Catalog
+- **Status**: Accepted (Captured via `/grill-with-docs` Master Plan alignment 2026-12-02)
+- **Context**: With the MoMo Tech Contest timeline approaching (qualifying round Dec 3 / final round Dec 11, 2026), shipping every proposed Tier B extension simultaneously risks delaying the core money flows and P2S integration. At the same time, the team needs a complete inventory of every possible screen (including guard/error screens and future roadmap screens) structured for clean versioned updates.
+- **Decision**:
+  1. **Release Tiering**: Lock **`v1.0`** to Tier A Core Wallet (`Auth`, `Wallet/Ledger`, `SePay Top-Up + Cancel`, `P2P Transfer + Recipient Lookup + Optional Memo`, `My QR + Scan QR`, `Activity + Receipt`) + **Minimal Admin Console** (`Search`, `Inspect`, `Freeze/Unfreeze`, `Suspend/Reactivate`, audited `REFUND`/`ADJUSTMENT`) + **All 6 System/Guard Screens** + **P2S `test-support`** + **Deployment & Contest Handoff**. Defer **6-digit Transaction PIN**, **Account Password Change/Reset**, **Profile Edit**, and **HttpOnly Cookie + Refresh Token Rotation** to **`v1.1`**, and defer **User Refund/Dispute Requests**, **Notifications Center**, and **Bank Cash-Out** to **`v2.0`**.
+  2. **Lean Public Entry**: Unauthenticated `/` redirects directly to `/auth` (no standalone marketing landing page in `v1.0`).
+  3. **Complete 23-Screen Catalog**: Track all 10 Core Product screens (`SCR-01`–`SCR-10`), 6 System/Guard screens (`SCR-SYS-01`–`SCR-SYS-06`: Splash, `404`, `403`, `500`/Offline, Frozen Lock, Session Expiry/Suspended), and 7 Planned Future screens (`SCR-FUT-01`–`SCR-FUT-07`) inside a single living document ([docs/plans/MASTER_PLAN_v1.md](../plans/MASTER_PLAN_v1.md)) governed by semantic versioning and a Changelog.
+- **Consequences**: Focuses engineering effort on an end-to-end testable contest release while preserving an explicit, conflict-free upgrade path for `v1.1` and `v2.0`.
+
+---
+
+## ADR-016: Minimal `v1.0` Prisma Schema Delta & Switch to Versioned Migrations
+- **Status**: Accepted (Captured via `/grill-with-docs` Master Plan alignment 2026-12-02)
+- **Context**: `prisma/schema.prisma` currently has 6 core tables managed with `prisma db push` (no migration history). Shipping Minimal Admin (`SCR-10`) and optional transfer memos in `v1.0` requires immutable audit logging and collision-free admin adjustment idempotency, while deployed environments require repeatable migrations.
+- **Decision**:
+  1. **Versioned Migrations**: Transition from `prisma db push` to versioned `prisma/migrations/` (`0001_init_finguard_core` baseline + `0002_v1_admin_audit_and_transfer_note`), using `prisma migrate deploy` in deployed environments.
+  2. **Minimal `v1.0` Schema Delta**: Add only `model AdminAuditLog`, `WalletTransaction.idempotencyKey String? @unique`, and `Transfer.note String?`. Keep `User.{transactionPinHash, pinFailedAttempts, pinLockedUntil}` deferred to `v1.1`.
+  3. **Refund Boundary**: Support Admin-issued atomic `REFUND` and `ADJUSTMENT` postings in `v1.0`; defer user-initiated dispute/refund request workflows and tables to `v2.0`.
+- **Consequences**: Keeps the `v1.0` database footprint tight and production-safe while guaranteeing auditability and idempotent admin adjustments from day one.
+
+---
+
+## ADR-017: Dual-Mode SePay Sandbox + Webhook Simulator & Separated Demo vs. P2S Deployment
+- **Status**: Accepted (Captured via `/grill-with-docs` Master Plan alignment 2026-12-02)
+- **Context**: Reviewers testing FinGuard online need a reliable, uncorrupted demo environment, while Hùng's P2S testing pipeline requires destructive database resets, deterministic seeded personas, and repeatable webhook settlement. Additionally, `Dockerfile` sets `ENV NODE_ENV=production`, which can conflict with naive `NODE_ENV`-only guards if staging containers run production builds.
+- **Decision**:
+  1. **SePay Integration + Non-Prod Simulator**: Implement real SePay Sandbox VA/VietQR creation and HMAC-verified `POST /webhooks/sepay` (`rawBody` + `ProcessedWebhook` dedup) as the primary settlement flow, paired with a sandbox-only `POST /test-support/webhooks/sepay/simulate` endpoint routed through the exact same settlement service for deterministic P2S and local testing.
+  2. **Canonical P2S `test-support` Contract**: Expose `POST /test-support/reset`, `POST /test-support/seed` (5 canonical personas: Active User A `5,000,000 VND`, Active User B `1,000,000 VND`, Frozen User C `2,000,000 VND`, Suspended User D `500,000 VND`, Admin `0 VND`), and webhook simulation strictly behind **three simultaneous gates**: `APP_ENV !== 'production'` AND `ENABLE_TEST_SUPPORT=true` AND `X-Test-Support-Key`.
+  3. **Dual Cloud-Agnostic Environments**: Deploy containerized API (`Dockerfile`) + managed PostgreSQL 16 + static SPA frontend across two isolated environments — a public **Reviewer Demo** (`APP_ENV=production`, `ENABLE_TEST_SUPPORT=false`, no public reset) and a controlled **P2S Sandbox** (`APP_ENV=staging`, `ENABLE_TEST_SUPPORT=true`) — keeping Bearer JWT for `v1.0` compatibility across web and P2S traces (with HttpOnly cookies + refresh rotation tracked for `v1.1`).
+- **Consequences**: Prevents P2S automated resets from breaking live contest reviewer demos, eliminates demo/testing bottlenecks around external bank transfers, and guarantees `test-support` is unreachable in production builds.
