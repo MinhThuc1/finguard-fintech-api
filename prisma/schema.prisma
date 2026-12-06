@@ -104,10 +104,11 @@ model WalletTransaction {
   amount        BigInt
   balanceBefore BigInt
   balanceAfter  BigInt
-  referenceType String
-  referenceId   String
-  description   String?
-  createdAt     DateTime              @default(now())
+  referenceType  String
+  referenceId    String
+  description    String?
+  idempotencyKey String?               @unique
+  createdAt      DateTime              @default(now())
 
   wallet Wallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
 
@@ -123,6 +124,7 @@ model Transfer {
   currency         String         @default("VND")
   status           TransferStatus @default(PENDING)
   idempotencyKey   String         @unique
+  note             String?
   failureReason    String?
   createdAt        DateTime       @default(now())
   completedAt      DateTime?
@@ -142,4 +144,17 @@ model ProcessedWebhook {
   processedAt     DateTime @default(now())
 
   @@unique([provider, providerEventId])
+}
+
+model AdminAuditLog {
+  id           String   @id @default(uuid())
+  adminUserId  String
+  targetUserId String
+  action       String
+  reason       String
+  metadata     Json?
+  createdAt    DateTime @default(now())
+
+  @@index([targetUserId, createdAt])
+  @@index([adminUserId, createdAt])
 }

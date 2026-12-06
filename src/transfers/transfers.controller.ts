@@ -20,6 +20,7 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Response } from 'express';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
@@ -35,6 +36,8 @@ export class TransfersController {
   constructor(private readonly transfersService: TransfersService) {}
 
   @Get('recipient-lookup')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 30 } })
   @ApiOperation({ summary: 'Look up an eligible P2P transfer recipient by email or walletId' })
   @ApiOkResponse({ description: 'Eligible recipient summary' })
   @ApiNotFoundResponse({ description: 'Recipient not found or inactive' })

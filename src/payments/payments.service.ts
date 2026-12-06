@@ -331,6 +331,10 @@ export class PaymentsService {
       );
     }
 
+    return this.processSepayWebhookPayload(payload);
+  }
+
+  async processSepayWebhookPayload(payload: Record<string, unknown>) {
     const parsed = this.sepayService.parseWebhookPayload(payload);
     if (!parsed) {
       throwApiError(

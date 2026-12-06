@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, Patch, Post, UseGuards } from '@nestjs/common';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import {
   ApiBearerAuth,
   ApiConflictResponse,
@@ -21,6 +22,8 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 20 } })
   @ApiCreatedResponse({ description: 'Account and VND wallet created' })
   @ApiConflictResponse({ description: 'Email already registered' })
   register(@Body() dto: RegisterDto) {
@@ -29,6 +32,8 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 30 } })
   @ApiOkResponse({ description: 'JWT session created' })
   @ApiUnauthorizedResponse({ description: 'Invalid credentials or inactive account' })
   login(@Body() dto: LoginDto) {
