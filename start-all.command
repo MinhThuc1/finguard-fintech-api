@@ -101,6 +101,13 @@ BACKEND_PID=$!
 npm run frontend:dev &
 FRONTEND_PID=$!
 
+if command -v ngrok >/dev/null 2>&1; then
+  echo "Starting ngrok tunnel for SePay webhooks in a new Terminal window..."
+  osascript -e "tell application \"Terminal\" to do script \"cd \\\"$PWD\\\" && ngrok http 3001\"" >/dev/null
+else
+  echo "[WARN] ngrok is not installed or not in PATH; SePay webhook tunnel was not started."
+fi
+
 sleep 3
 open "http://localhost:5173" || true
 
@@ -110,7 +117,11 @@ echo "  FinGuard is running!"
 echo "  Web App:      http://localhost:5173"
 echo "  API Health:   http://localhost:3001/health"
 echo "  Swagger Docs: http://localhost:3001/api"
+if command -v ngrok >/dev/null 2>&1; then
+  echo "  SePay webhook: copy the HTTPS Forwarding URL from the ngrok window and append /webhooks/sepay"
+fi
 echo "  Press Ctrl+C or close this window to stop servers."
+echo "  Stop ngrok separately with Ctrl+C in its Terminal window."
 echo "===================================================="
 echo ""
 
