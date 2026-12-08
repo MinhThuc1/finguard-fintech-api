@@ -2,6 +2,7 @@ import axios from 'axios';
 import {
   AlertCircle,
   ArrowRight,
+  CheckCircle2,
   Eye,
   EyeOff,
   Loader2,
@@ -97,6 +98,7 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
   const [submitting, setSubmitting] = useState(false);
 
   const reasonExpired = searchParams.get('reason') === 'session_expired' || sessionExpiredFlag;
+  const reasonPasswordChanged = searchParams.get('reason') === 'password_changed';
   const returnUrl = getSafeReturnUrl(searchParams.get('returnUrl'));
 
   useEffect(() => {
@@ -308,6 +310,18 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
                 <AlertCircle size={16} className="mt-0.5 shrink-0 text-warning" />
                 <span>
                   Your session expired or your account is no longer active. Please sign in again.
+                </span>
+              </div>
+            )}
+
+            {reasonPasswordChanged && !reasonExpired && (
+              <div
+                role="status"
+                className="flex items-start gap-2.5 rounded-xl border border-success-line bg-success-soft px-3.5 py-3 text-xs leading-relaxed text-success backdrop-blur-md"
+              >
+                <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
+                <span>
+                  Your password has been updated. Please sign in with your new password.
                 </span>
               </div>
             )}

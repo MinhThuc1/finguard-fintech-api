@@ -1,3 +1,4 @@
+import jsQR from 'jsqr';
 import {
   Camera,
   CheckCircle2,
@@ -29,11 +30,14 @@ export function ScanQrPage() {
   const [cameraMessage, setCameraMessage] = useState('');
   const [pasteInput, setPasteInput] = useState('');
   const [uploadedFileName, setUploadedFileName] = useState('');
+  const [decodingImage, setDecodingImage] = useState(false);
   const [parseResult, setParseResult] = useState<QrParseResult | null>(null);
   const [verifyingQrRecipient, setVerifyingQrRecipient] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const lastScannedRawRef = useRef<string>('');
 
   const stopCameraTracks = () => {
     if (streamRef.current) {
@@ -63,18 +67,33 @@ export function ScanQrPage() {
     let cancelled = false;
     setCameraState('requesting');
     setCameraMessage('');
+    lastScannedRawRef.current = '';
 
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: 'environment' }, audio: false })
+    const openStream = async () => {
+      try {
+        return await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false,
+        });
+      } catch {
+        return await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false,
+        });
+      }
+    };
+
+    openStream()
       .then((stream) => {
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
           return;
         }
         streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          void videoRef.current.play().catch(() => undefined);
+        const video = videoRef.current;
+        if (video) {
+          video.srcObject = stream;
+          void video.play().catch(() => undefined);
         }
         setCameraState('active');
       })
@@ -93,6 +112,68 @@ export function ScanQrPage() {
     };
   }, [mode, user?.wallet?.status]);
 
+  // Ensure stream is attached if <video> mounts/updates after stream resolves
+  useEffect(() => {
+    const video = videoRef.current;
+    const stream = streamRef.current;
+    if (cameraState === 'active' && video && stream) {
+      if (video.srcObject !== stream) {
+        video.srcObject = stream;
+      }
+      void video.play().catch(() => undefined);
+    }
+  }, [cameraState]);
+
+  // Live QR decoding loop from camera feed
+  useEffect(() => {
+    if (mode !== 'camera' || cameraState !== 'active' || parseResult?.ok) return;
+
+    let rafId = 0;
+    let lastTick = 0;
+
+    const scanFrame = (timestamp: number) => {
+      if (timestamp - lastTick >= 180) {
+        lastTick = timestamp;
+        const video = videoRef.current;
+        if (video && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth > 0) {
+          if (!canvasRef.current) {
+            canvasRef.current = document.createElement('canvas');
+          }
+          const canvas = canvasRef.current;
+          const maxDim = 640;
+          const scale = Math.min(1, maxDim / Math.max(video.videoWidth, video.videoHeight));
+          const width = Math.max(1, Math.round(video.videoWidth * scale));
+          const height = Math.max(1, Math.round(video.videoHeight * scale));
+          if (canvas.width !== width || canvas.height !== height) {
+            canvas.width = width;
+            canvas.height = height;
+          }
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (ctx) {
+            ctx.drawImage(video, 0, 0, width, height);
+            const imageData = ctx.getImageData(0, 0, width, height);
+            const code = jsQR(imageData.data, width, height, {
+              inversionAttempts: 'attemptBoth',
+            });
+            if (code?.data && code.data !== lastScannedRawRef.current) {
+              lastScannedRawRef.current = code.data;
+              const res = parseFinGuardQrPayload(code.data, user?.wallet?.id);
+              setParseResult(res);
+              if (res.ok) {
+                showToast('Valid FinGuard QR scanned');
+                return;
+              }
+            }
+          }
+        }
+      }
+      rafId = window.requestAnimationFrame(scanFrame);
+    };
+
+    rafId = window.requestAnimationFrame(scanFrame);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [mode, cameraState, parseResult?.ok, user?.wallet?.id, showToast]);
+
   if (!user) return null;
   const isFrozen = user.wallet?.status === 'FROZEN';
 
@@ -107,6 +188,7 @@ export function ScanQrPage() {
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
       setParseResult({
@@ -116,9 +198,66 @@ export function ScanQrPage() {
       });
       return;
     }
+
     setUploadedFileName(file.name);
     setParseResult(null);
-    showToast(`Selected ${file.name} — use Paste Code to test a payment link now`);
+    setDecodingImage(true);
+
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxDim = 1200;
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth, img.naturalHeight));
+        const width = Math.max(1, Math.round(img.naturalWidth * scale));
+        const height = Math.max(1, Math.round(img.naturalHeight * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) {
+          setParseResult({
+            ok: false,
+            code: 'INVALID_FORMAT',
+            message: 'Unable to process image in this browser.',
+          });
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const imageData = ctx.getImageData(0, 0, width, height);
+        const code = jsQR(imageData.data, width, height, {
+          inversionAttempts: 'attemptBoth',
+        });
+
+        if (!code?.data) {
+          setParseResult({
+            ok: false,
+            code: 'INVALID_FORMAT',
+            message: 'No QR code detected in this image. Please upload a clearer FinGuard QR image.',
+          });
+          return;
+        }
+
+        const res = parseFinGuardQrPayload(code.data, user.wallet?.id);
+        setParseResult(res);
+        if (res.ok) {
+          showToast('Valid FinGuard QR decoded from image');
+        }
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+        setDecodingImage(false);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      setDecodingImage(false);
+      setParseResult({
+        ok: false,
+        code: 'INVALID_FORMAT',
+        message: 'Could not read this image file. Please try PNG, JPG, or WebP.',
+      });
+    };
+    img.src = objectUrl;
   };
 
   const handleOpenPrefilledTransfer = async () => {
@@ -213,15 +352,17 @@ export function ScanQrPage() {
               {mode === 'camera' && (
                 <div className="flex flex-col items-center gap-3">
                   <div className="relative aspect-square w-full max-w-[300px] overflow-hidden rounded-2xl border border-line-strong bg-bg">
-                    {cameraState === 'active' ? (
-                      <video
-                        ref={videoRef}
-                        playsInline
-                        muted
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full flex-col items-center justify-center gap-2.5 p-5 text-center">
+                    <video
+                      ref={videoRef}
+                      playsInline
+                      muted
+                      autoPlay
+                      className={`h-full w-full object-cover transition-opacity duration-200 ${
+                        cameraState === 'active' ? 'opacity-100' : 'pointer-events-none opacity-0'
+                      }`}
+                    />
+                    {cameraState !== 'active' && (
+                      <div className="absolute inset-0 flex h-full flex-col items-center justify-center gap-2.5 p-5 text-center">
                         <ScanLine size={28} className="text-accent" />
                         <p className="m-0 text-xs leading-relaxed text-muted">
                           {cameraState === 'requesting'
@@ -261,10 +402,14 @@ export function ScanQrPage() {
                 <label className="flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-line-strong bg-bg px-5 py-10 text-center transition-colors hover:border-accent">
                   <ImageUp size={24} className="text-accent" aria-hidden="true" />
                   <div className="text-sm font-semibold text-ink">
-                    {uploadedFileName ? uploadedFileName : 'Choose QR image from device'}
+                    {decodingImage
+                      ? 'Scanning QR image…'
+                      : uploadedFileName
+                        ? uploadedFileName
+                        : 'Choose QR image from device'}
                   </div>
                   <p className="m-0 text-xs text-muted">
-                    Supports PNG, JPG, WebP up to 5 MB (processed locally in browser).
+                    Supports PNG, JPG, WebP up to 5 MB (decoded locally in browser).
                   </p>
                   <input
                     type="file"

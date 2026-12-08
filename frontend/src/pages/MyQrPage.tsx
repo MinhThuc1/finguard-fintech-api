@@ -3,9 +3,9 @@ import {
   Check,
   Copy,
   Download,
-  Link2,
   Mail,
   QrCode,
+  Share2,
   SlidersHorizontal,
   X,
 } from 'lucide-react';
@@ -18,7 +18,6 @@ import { QrHubHeader } from '../components/QrHubHeader';
 import SpotlightCard from '../components/react-bits/SpotlightCard';
 import {
   buildReceiveQrPayload,
-  buildWebPaymentLink,
   DEFAULT_VND_LIMITS,
   formatVnd,
   formatVndNumber,
@@ -46,14 +45,6 @@ export function MyQrPage() {
   const payload = useMemo(() => {
     if (!walletId) return '';
     return buildReceiveQrPayload(walletId, {
-      amount: appliedAmount,
-      note: appliedNote,
-    });
-  }, [walletId, appliedAmount, appliedNote]);
-
-  const webPaymentLink = useMemo(() => {
-    if (!walletId) return '';
-    return buildWebPaymentLink(walletId, {
       amount: appliedAmount,
       note: appliedNote,
     });
@@ -390,20 +381,20 @@ export function MyQrPage() {
                 whileHover={{ y: -1 }}
                 whileTap={{ scale: 0.97 }}
                 transition={FG_SPRING}
-                onClick={() => handleCopy(webPaymentLink, 'link', 'Payment link copied')}
+                onClick={() => handleCopy(payload, 'code', 'Payment code copied')}
                 className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-accent-line bg-accent-soft px-3 text-xs font-semibold whitespace-nowrap text-accent transition-colors hover:bg-surface-3"
               >
-                {copiedField === 'link' ? (
+                {copiedField === 'code' ? (
                   <Check size={15} className="text-success" />
                 ) : (
-                  <Link2 size={15} />
+                  <Share2 size={15} />
                 )}
-                <span>{copiedField === 'link' ? 'Copied' : 'Share Link'}</span>
+                <span>{copiedField === 'code' ? 'Code Copied' : 'Share Code'}</span>
               </motion.button>
             </div>
 
             {/* Minimalist Quick Utility Row (Bare Icons + Short Labels, Matching Home) */}
-            <div className="grid w-full grid-cols-3 gap-1 border-t border-line pt-3.5">
+            <div className="grid w-full grid-cols-2 gap-1 border-t border-line pt-3.5">
               <button
                 type="button"
                 onClick={() => {
@@ -416,21 +407,6 @@ export function MyQrPage() {
                 <SlidersHorizontal size={17} strokeWidth={1.85} className="text-accent" />
                 <span className="text-[11px] leading-none font-medium text-muted group-hover:text-ink">
                   {appliedAmount ? 'Edit Amount' : 'Set Amount'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleCopy(payload, 'code', 'Payment code copied')}
-                className="group flex min-h-13 flex-col items-center justify-center gap-1.5 rounded-xl px-1 py-2 text-center transition-colors hover:bg-[var(--hover-wash)]"
-              >
-                {copiedField === 'code' ? (
-                  <Check size={17} strokeWidth={2} className="text-success" />
-                ) : (
-                  <Copy size={17} strokeWidth={1.85} className="text-accent" />
-                )}
-                <span className="text-[11px] leading-none font-medium text-muted group-hover:text-ink">
-                  {copiedField === 'code' ? 'Copied' : 'Copy Code'}
                 </span>
               </button>
 

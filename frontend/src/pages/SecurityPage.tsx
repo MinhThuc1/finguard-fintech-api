@@ -1,6 +1,8 @@
 import {
+  AlertCircle,
   Check,
   CheckCircle2,
+  ChevronRight,
   Clock,
   Copy,
   Eye,
@@ -13,11 +15,12 @@ import {
   ShieldCheck,
   Sun,
   Wallet,
+  X,
 } from 'lucide-react';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { FG_SPRING, MotionItem, MotionPage } from '../components/MotionPrimitives';
+import { FG_EASE, FG_SPRING, MotionItem, MotionPage } from '../components/MotionPrimitives';
 import SpotlightCard from '../components/react-bits/SpotlightCard';
 import {
   changeAccountPassword,
@@ -37,7 +40,6 @@ import type { WalletLimits } from '../types';
 export function SecurityPage() {
   const user = useAuthStore((s) => s.user);
   const accessToken = useAuthStore((s) => s.accessToken);
-  const setSession = useAuthStore((s) => s.setSession);
   const setUser = useAuthStore((s) => s.setUser);
   const clearSession = useAuthStore((s) => s.clearSession);
   const theme = useUiStore((s) => s.theme);
@@ -49,9 +51,13 @@ export function SecurityPage() {
 
   const [copiedId, setCopiedId] = useState(false);
   const [limits, setLimits] = useState<WalletLimits | null>(null);
-  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [passwordError, setPasswordError] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(() =>
@@ -76,6 +82,17 @@ export function SecurityPage() {
       })
       .catch(() => undefined);
   }, [setUser]);
+
+  useEffect(() => {
+    if (!showPasswordModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !savingPassword) {
+        setShowPasswordModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showPasswordModal, savingPassword]);
 
   if (!user) return null;
 
@@ -106,21 +123,78 @@ export function SecurityPage() {
     navigate('/auth', { replace: true });
   };
 
+  const passwordChecks = [
+    { label: '8+ characters', met: newPassword.length >= 8 && newPassword.length <= 72 },
+    { label: 'Uppercase (A–Z)', met: /[A-Z]/.test(newPassword) },
+    { label: 'Lowercase (a–z)', met: /[a-z]/.test(newPassword) },
+    { label: 'Number (0–9)', met: /\d/.test(newPassword) },
+    { label: 'Special (!@#$…)', met: /[^A-Za-z0-9]/.test(newPassword) },
+  ];
+
+  const openPasswordModal = () => {
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowCurrentPassword(false);
+    setShowNewPassword(false);
+    setShowConfirmPassword(false);
+    setPasswordError('');
+    setShowPasswordModal(true);
+  };
+
+  const closePasswordModal = () => {
+    if (savingPassword) return;
+    setShowPasswordModal(false);
+    setPasswordError('');
+  };
+
   const handlePasswordSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (savingPassword) return;
 
+    if (!currentPassword) {
+      setPasswordError('Please enter your current password.');
+      return;
+    }
+
+    const missing = passwordChecks.filter((c) => !c.met).map((c) => c.label.toLowerCase());
+    if (missing.length > 0) {
+      setPasswordError(
+        `Your new password is missing: ${missing.join(', ')}.`,
+      );
+      return;
+    }
+
+    if (newPassword === currentPassword) {
+      setPasswordError('Your new password must be different from your current password.');
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setPasswordError('The new passwords you entered do not match.');
+      return;
+    }
+
     setSavingPassword(true);
     setPasswordError('');
     try {
-      const res = await changeAccountPassword({ currentPassword, newPassword });
-      setSession(res.accessToken, user);
+      await changeAccountPassword({ currentPassword, newPassword });
+      setShowPasswordModal(false);
       setCurrentPassword('');
       setNewPassword('');
-      setShowPasswordForm(false);
-      showToast('Password updated successfully');
+      setConfirmPassword('');
+      clearSession(false);
+      showToast('Password updated. Please sign in with your new password.');
+      navigate('/auth?reason=password_changed', { replace: true });
     } catch (err) {
-      setPasswordError(extractApiErrorMessage(err, 'Failed to update password'));
+      const rawMessage = extractApiErrorMessage(err, 'Failed to update password');
+      if (rawMessage.includes('newPassword')) {
+        setPasswordError(
+          'Your new password must be 8–72 characters and include an uppercase letter, lowercase letter, number, and special character.',
+        );
+      } else {
+        setPasswordError(rawMessage);
+      }
     } finally {
       setSavingPassword(false);
     }
@@ -344,64 +418,23 @@ export function SecurityPage() {
                 </span>
               </div>
 
-              {/* Live Row 4: Account Password Change */}
-              <div className="px-4 py-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <KeyRound size={16} className="mt-0.5 shrink-0 text-accent" />
-                    <div>
-                      <div className="text-xs font-semibold text-ink">Change Password</div>
-                      <div className="mt-0.5 text-[11px] text-muted">
-                        Update your account password anytime.
-                      </div>
+              {/* Live Row 4: Account Password Change (Facebook-style action row -> Modal) */}
+              <button
+                type="button"
+                onClick={openPasswordModal}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-[var(--hover-wash)]"
+              >
+                <div className="flex items-start gap-3">
+                  <KeyRound size={16} className="mt-0.5 shrink-0 text-accent" />
+                  <div>
+                    <div className="text-xs font-semibold text-ink">Change Password</div>
+                    <div className="mt-0.5 text-[11px] text-muted">
+                      Update your account password anytime.
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPasswordError('');
-                      setShowPasswordForm((prev) => !prev);
-                    }}
-                    className="rounded-lg border border-line bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface-3"
-                  >
-                    {showPasswordForm ? 'Close' : 'Update'}
-                  </button>
                 </div>
-
-                {showPasswordForm && (
-                  <form onSubmit={handlePasswordSubmit} className="mt-3 flex flex-col gap-2.5 border-t border-line pt-3">
-                    <input
-                      type="password"
-                      required
-                      placeholder="Current password"
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
-                    />
-                    <input
-                      type="password"
-                      required
-                      minLength={8}
-                      placeholder="New password (8+ chars, upper/lower/number/special)"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
-                    />
-                    {passwordError && (
-                      <p role="alert" className="m-0 text-xs font-medium text-danger">
-                        {passwordError}
-                      </p>
-                    )}
-                    <button
-                      type="submit"
-                      disabled={savingPassword}
-                      className="inline-flex min-h-9 items-center justify-center rounded-xl bg-action px-4 text-xs font-semibold text-action-ink hover:bg-action-hover disabled:opacity-50"
-                    >
-                      {savingPassword ? 'Updating...' : 'Save New Password'}
-                    </button>
-                  </form>
-                )}
-              </div>
+                <ChevronRight size={16} className="shrink-0 text-muted" />
+              </button>
             </div>
           </section>
         </MotionItem>
@@ -491,6 +524,200 @@ export function SecurityPage() {
           </section>
         </MotionItem>
       </div>
+
+      {/* Facebook-style Change Password Modal Dialog */}
+      <AnimatePresence>
+        {showPasswordModal && (
+          <motion.div
+            key="change-password-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18, ease: FG_EASE }}
+            onClick={closePasswordModal}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="change-password-title"
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 10 }}
+              transition={FG_SPRING}
+              onClick={(e) => e.stopPropagation()}
+              className="fg-card relative w-full max-w-[440px] rounded-2xl border border-line-strong bg-surface p-5 shadow-2xl sm:p-6"
+            >
+              <button
+                type="button"
+                onClick={closePasswordModal}
+                disabled={savingPassword}
+                aria-label="Close change password form"
+                className="absolute top-4 right-4 inline-flex h-8 w-8 items-center justify-center rounded-full border border-line bg-surface-2 text-muted transition-colors hover:bg-surface-3 hover:text-ink disabled:opacity-50"
+              >
+                <X size={16} />
+              </button>
+
+              <div className="pr-10">
+                <h2
+                  id="change-password-title"
+                  className="m-0 text-lg font-semibold tracking-tight text-ink"
+                >
+                  Change Password
+                </h2>
+                <p className="mt-1.5 mb-0 text-xs leading-relaxed text-muted">
+                  You will use this password to sign in to FinGuard. Choose a strong password with
+                  at least 8 characters.
+                </p>
+              </div>
+
+              {/* Account Identity Pill (Meta / Facebook pattern) */}
+              <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-line bg-bg px-3.5 py-2.5">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="tabular-mono inline-grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-accent-line bg-accent-soft text-xs font-semibold text-accent">
+                    {initials}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-xs font-semibold text-ink">{user.fullName}</div>
+                    <div className="tabular-mono truncate text-[11px] text-muted">{user.email}</div>
+                  </div>
+                </div>
+                <span className="tabular-mono shrink-0 rounded-full border border-accent-line bg-accent-soft px-2 py-0.5 text-[10px] font-medium text-accent uppercase">
+                  Wallet
+                </span>
+              </div>
+
+              <form onSubmit={handlePasswordSubmit} noValidate className="mt-4 flex flex-col gap-3">
+                {/* Current Password */}
+                <div className="relative">
+                  <label htmlFor="cp-current" className="sr-only">
+                    Current password
+                  </label>
+                  <input
+                    id="cp-current"
+                    type={showCurrentPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    placeholder="Current password"
+                    value={currentPassword}
+                    onChange={(e) => {
+                      setCurrentPassword(e.target.value);
+                      if (passwordError) setPasswordError('');
+                    }}
+                    className="min-h-11 w-full rounded-xl border border-line-strong bg-[var(--input-bg)] pr-10 pl-3.5 text-sm text-ink outline-none focus:border-accent focus:ring-3 focus:ring-accent-soft"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPassword((prev) => !prev)}
+                    aria-label={showCurrentPassword ? 'Hide current password' : 'Show current password'}
+                    className="absolute top-1/2 right-2.5 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                  >
+                    {showCurrentPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+
+                {/* New Password with Show/Hide Toggle */}
+                <div className="flex flex-col gap-2">
+                  <div className="relative">
+                    <label htmlFor="cp-new" className="sr-only">
+                      New password
+                    </label>
+                    <input
+                      id="cp-new"
+                      type={showNewPassword ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      placeholder="New password"
+                      value={newPassword}
+                      onChange={(e) => {
+                        setNewPassword(e.target.value);
+                        if (passwordError) setPasswordError('');
+                      }}
+                      className="min-h-11 w-full rounded-xl border border-line-strong bg-[var(--input-bg)] pr-10 pl-3.5 text-sm text-ink outline-none focus:border-accent focus:ring-3 focus:ring-accent-soft"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword((prev) => !prev)}
+                      aria-label={showNewPassword ? 'Hide new password' : 'Show new password'}
+                      className="absolute top-1/2 right-2.5 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                    >
+                      {showNewPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
+
+                  {/* Live Password Attribute Checklist */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {passwordChecks.map(({ label, met }) => (
+                      <span
+                        key={label}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors ${
+                          met
+                            ? 'border-success-line bg-success-soft text-success'
+                            : 'border-line bg-bg text-muted'
+                        }`}
+                      >
+                        <Check size={10} className={met ? 'opacity-100' : 'opacity-35'} />
+                        <span>{label}</span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Re-type New Password */}
+                <div className="relative">
+                  <label htmlFor="cp-confirm" className="sr-only">
+                    Re-type new password
+                  </label>
+                  <input
+                    id="cp-confirm"
+                    type={showConfirmPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    placeholder="Re-type new password"
+                    value={confirmPassword}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (passwordError) setPasswordError('');
+                    }}
+                    className="min-h-11 w-full rounded-xl border border-line-strong bg-[var(--input-bg)] pr-10 pl-3.5 text-sm text-ink outline-none focus:border-accent focus:ring-3 focus:ring-accent-soft"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    aria-label={
+                      showConfirmPassword ? 'Hide confirmed password' : 'Show confirmed password'
+                    }
+                    className="absolute top-1/2 right-2.5 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                  >
+                    {showConfirmPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+
+                {passwordError && (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-xl border border-danger-line bg-danger-soft px-3 py-2.5 text-xs leading-relaxed text-danger"
+                  >
+                    <AlertCircle size={15} className="mt-0.5 shrink-0" />
+                    <span>{passwordError}</span>
+                  </div>
+                )}
+
+                <motion.button
+                  type="submit"
+                  disabled={savingPassword}
+                  whileTap={{ scale: 0.98 }}
+                  className="mt-1 inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-action px-4 text-sm font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-50"
+                >
+                  {savingPassword ? 'Updating Password…' : 'Change Password'}
+                </motion.button>
+
+                <p className="m-0 text-center text-[11px] leading-relaxed text-muted">
+                  For your security, you will be signed out and redirected to Sign In after
+                  updating your password.
+                </p>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </MotionPage>
   );
 }
