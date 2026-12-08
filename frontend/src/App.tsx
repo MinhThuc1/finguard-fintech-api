@@ -52,16 +52,13 @@ function PublicOnlyGuard({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   const accessToken = useAuthStore((s) => s.accessToken);
-  const isStubSession = useAuthStore((s) => s.isStubSession);
   const setUser = useAuthStore((s) => s.setUser);
   const clearSession = useAuthStore((s) => s.clearSession);
   const theme = useUiStore((s) => s.theme);
-  const [checkingSession, setCheckingSession] = useState(
-    Boolean(accessToken) && !isStubSession,
-  );
+  const [checkingSession, setCheckingSession] = useState(Boolean(accessToken));
 
   useEffect(() => {
-    if (!accessToken || isStubSession) {
+    if (!accessToken) {
       setCheckingSession(false);
       return;
     }
@@ -82,7 +79,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [accessToken, isStubSession, clearSession, setUser]);
+  }, [accessToken, clearSession, setUser]);
 
   if (checkingSession) {
     return <BrandSplash visible mode="loading" caption="Checking your session…" />;

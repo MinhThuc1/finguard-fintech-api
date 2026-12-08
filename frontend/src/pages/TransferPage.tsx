@@ -27,7 +27,6 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9
 
 export function TransferPage() {
   const user = useAuthStore((s) => s.user);
-  const isStubSession = useAuthStore((s) => s.isStubSession);
   const setUser = useAuthStore((s) => s.setUser);
   const showToast = useUiStore((s) => s.showToast);
   const [searchParams] = useSearchParams();
@@ -101,10 +100,6 @@ export function TransferPage() {
 
   const handleLookupAndReview = async () => {
     if (!canProceed || loadingLookup) return;
-    if (isStubSession) {
-      showToast('Sign in with a real account to send P2P transfers');
-      return;
-    }
 
     const trimmed = recipientInput.trim();
     const params = UUID_REGEX.test(trimmed)

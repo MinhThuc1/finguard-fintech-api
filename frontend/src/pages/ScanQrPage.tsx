@@ -21,7 +21,6 @@ type ScanMode = 'camera' | 'upload' | 'paste';
 
 export function ScanQrPage() {
   const user = useAuthStore((s) => s.user);
-  const isStubSession = useAuthStore((s) => s.isStubSession);
   const showToast = useUiStore((s) => s.showToast);
   const navigate = useNavigate();
 
@@ -125,21 +124,19 @@ export function ScanQrPage() {
   const handleOpenPrefilledTransfer = async () => {
     if (!parseResult || !parseResult.ok || verifyingQrRecipient) return;
 
-    if (!isStubSession) {
-      setVerifyingQrRecipient(true);
-      try {
-        await lookupTransferRecipient({ walletId: parseResult.walletId });
-      } catch (err) {
-        setParseResult({
-          ok: false,
-          code: 'INVALID_FORMAT',
-          message: extractApiErrorMessage(err, 'Recipient wallet not found or unavailable'),
-        });
-        setVerifyingQrRecipient(false);
-        return;
-      }
+    setVerifyingQrRecipient(true);
+    try {
+      await lookupTransferRecipient({ walletId: parseResult.walletId });
+    } catch (err) {
+      setParseResult({
+        ok: false,
+        code: 'INVALID_FORMAT',
+        message: extractApiErrorMessage(err, 'Recipient wallet not found or unavailable'),
+      });
       setVerifyingQrRecipient(false);
+      return;
     }
+    setVerifyingQrRecipient(false);
 
     const params = new URLSearchParams({ walletId: parseResult.walletId });
     if (parseResult.amount) params.set('amount', parseResult.amount);

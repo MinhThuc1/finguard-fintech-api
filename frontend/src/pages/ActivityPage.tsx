@@ -14,7 +14,6 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { FG_SPRING, MotionItem, MotionPage } from '../components/MotionPrimitives';
 import { fetchPayments, fetchWalletTransactions } from '../lib/finguard-api';
 import { formatVnd } from '../lib/format';
-import { useAuthStore } from '../store/auth.store';
 import { useUiStore } from '../store/ui.store';
 import type { PaginationMeta, PaymentOrder, WalletTransactionItem } from '../types';
 
@@ -39,7 +38,6 @@ const PAYMENT_FILTERS = [
 ] as const;
 
 export function ActivityPage() {
-  const isStubSession = useAuthStore((s) => s.isStubSession);
   const hideBalance = useUiStore((s) => s.hideBalance);
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -58,7 +56,6 @@ export function ActivityPage() {
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);
 
   const loadData = useCallback(async () => {
-    if (isStubSession) return;
     setLoading(true);
     try {
       if (tab === 'ledger') {
@@ -84,7 +81,7 @@ export function ActivityPage() {
     } finally {
       setLoading(false);
     }
-  }, [isStubSession, ledgerFilter, page, paymentFilter, searchQuery, tab]);
+  }, [ledgerFilter, page, paymentFilter, searchQuery, tab]);
 
   useEffect(() => {
     void loadData();

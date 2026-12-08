@@ -37,7 +37,6 @@ import type { WalletLimits } from '../types';
 export function SecurityPage() {
   const user = useAuthStore((s) => s.user);
   const accessToken = useAuthStore((s) => s.accessToken);
-  const isStubSession = useAuthStore((s) => s.isStubSession);
   const setSession = useAuthStore((s) => s.setSession);
   const setUser = useAuthStore((s) => s.setUser);
   const clearSession = useAuthStore((s) => s.clearSession);
@@ -67,7 +66,6 @@ export function SecurityPage() {
   }, [accessToken]);
 
   useEffect(() => {
-    if (isStubSession) return;
     fetchWalletSummary()
       .then((summary) => {
         setLimits(summary.limits);
@@ -77,7 +75,7 @@ export function SecurityPage() {
         }
       })
       .catch(() => undefined);
-  }, [isStubSession, setUser]);
+  }, [setUser]);
 
   if (!user) return null;
 
@@ -111,10 +109,6 @@ export function SecurityPage() {
   const handlePasswordSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (savingPassword) return;
-    if (isStubSession) {
-      showToast('Sign in with a real account to change your password');
-      return;
-    }
 
     setSavingPassword(true);
     setPasswordError('');

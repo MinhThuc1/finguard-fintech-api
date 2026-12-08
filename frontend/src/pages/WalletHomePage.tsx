@@ -31,7 +31,6 @@ import type { WalletLimits, WalletTransactionItem } from '../types';
 
 export function WalletHomePage() {
   const user = useAuthStore((s) => s.user);
-  const isStubSession = useAuthStore((s) => s.isStubSession);
   const setUser = useAuthStore((s) => s.setUser);
   const hideBalance = useUiStore((s) => s.hideBalance);
   const toggleHideBalance = useUiStore((s) => s.toggleHideBalance);
@@ -54,13 +53,6 @@ export function WalletHomePage() {
 
   const loadLiveWalletData = useCallback(
     async (showSyncedToast: boolean) => {
-      if (isStubSession) {
-        if (showSyncedToast) {
-          showToast('Stub session active — showing local preview balance');
-        }
-        return;
-      }
-
       setSyncing(true);
       try {
         const [summary, txPage] = await Promise.all([
@@ -84,7 +76,7 @@ export function WalletHomePage() {
         setSyncing(false);
       }
     },
-    [isStubSession, setUser, showToast],
+    [setUser, showToast],
   );
 
   useEffect(() => {

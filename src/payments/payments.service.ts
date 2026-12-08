@@ -505,8 +505,9 @@ export class PaymentsService {
   }
 
   private generateOrderCode(now: Date): string {
-    const datePart = now.toISOString().slice(0, 10).replace(/-/g, '');
-    const randomPart = crypto.randomBytes(3).toString('hex').toUpperCase();
+    // Vietcombank and Shinhan Order VA codes are limited to 15 characters.
+    const datePart = now.toISOString().slice(2, 10).replace(/-/g, '');
+    const randomPart = crypto.randomBytes(4).toString('hex').slice(0, 7).toUpperCase();
     return `FG${datePart}${randomPart}`;
   }
 

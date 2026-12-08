@@ -80,7 +80,6 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
   const navigate = useNavigate();
 
   const setSession = useAuthStore((s) => s.setSession);
-  const startStubSession = useAuthStore((s) => s.startStubSession);
   const setUser = useAuthStore((s) => s.setUser);
   const sessionExpiredFlag = useAuthStore((s) => s.sessionExpired);
   const acknowledgeSessionExpired = useAuthStore((s) => s.acknowledgeSessionExpired);
@@ -133,17 +132,6 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
     setFieldErrors({});
     setFormError('');
     setIsConflictError(false);
-  };
-
-  const handleStubLogin = () => {
-    startStubSession();
-    acknowledgeSessionExpired();
-    if (searchParams.has('reason')) {
-      searchParams.delete('reason');
-      setSearchParams(searchParams, { replace: true });
-    }
-    showToast('Signed in with demo account');
-    navigate(returnUrl, { replace: true });
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -576,16 +564,6 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
       <div className="fixed bottom-3 left-3 z-30">
         <ThemeToggleButton bare iconSize={22} />
       </div>
-
-      {/* Subtle Corner Demo Trigger (Outside Production Auth Form) */}
-      <button
-        type="button"
-        disabled={submitting}
-        onClick={handleStubLogin}
-        className="fixed right-3 bottom-2.5 z-30 text-[11px] font-medium text-ink/40 underline-offset-2 transition-colors hover:text-accent hover:underline disabled:opacity-40"
-      >
-        Demo preview
-      </button>
     </div>
   );
 }

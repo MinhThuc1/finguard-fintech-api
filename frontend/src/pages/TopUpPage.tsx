@@ -36,7 +36,6 @@ const QUICK_TOPUP_AMOUNTS = [
 
 export function TopUpPage() {
   const user = useAuthStore((s) => s.user);
-  const isStubSession = useAuthStore((s) => s.isStubSession);
   const setUser = useAuthStore((s) => s.setUser);
   const showToast = useUiStore((s) => s.showToast);
   const [searchParams] = useSearchParams();
@@ -94,7 +93,6 @@ export function TopUpPage() {
   const projectedBalance = isAmountValid ? currentBalance + parsedAmount : currentBalance;
 
   const syncWalletAfterPaid = useCallback(async () => {
-    if (isStubSession) return;
     try {
       const summary = await fetchWalletSummary();
       const currentUser = useAuthStore.getState().user;
@@ -104,7 +102,7 @@ export function TopUpPage() {
     } catch {
       // Ignore silent sync error
     }
-  }, [isStubSession, setUser]);
+  }, [setUser]);
 
   const refreshOrderStatus = useCallback(
     async (orderId: string, manual = false) => {
@@ -144,10 +142,6 @@ export function TopUpPage() {
 
   const handleContinue = async () => {
     if (!isAmountValid || submitting) return;
-    if (isStubSession) {
-      showToast('Sign in with a real account to create a SePay top-up order');
-      return;
-    }
 
     setSubmitting(true);
     setErrorMessage('');

@@ -31,9 +31,10 @@ export class SepayWebhookController {
   })
   @ApiOkResponse({ description: 'Webhook processed or duplicate ignored idempotently' })
   @ApiUnauthorizedResponse({ description: 'Invalid or missing webhook signature/secret' })
-  handleSepayWebhook(@Req() req: RawBodyRequest<Request>) {
+  async handleSepayWebhook(@Req() req: RawBodyRequest<Request>) {
     const body =
       req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
-    return this.paymentsService.handleSepayWebhook(req.headers, req.rawBody, body);
+    await this.paymentsService.handleSepayWebhook(req.headers, req.rawBody, body);
+    return { success: true };
   }
 }
