@@ -1,5 +1,5 @@
 /**
- * Exact BigInt VND formatting utilities (NFR-FIN-01: never use IEEE-754 float math on VND).
+ * Exact integer VND formatting utilities (never use floating-point math on VND).
  */
 export function formatVndNumber(raw: string | bigint | null | undefined): string {
   try {
@@ -29,7 +29,7 @@ export function getInitials(name: string | null | undefined): string {
 }
 
 /**
- * Validates internal returnUrl to prevent open redirects (SCR-01).
+ * Validates internal returnUrl to prevent open redirects.
  */
 export function getSafeReturnUrl(raw: string | null): string {
   if (!raw) return '/';
@@ -40,47 +40,7 @@ export function getSafeReturnUrl(raw: string | null): string {
 }
 
 /**
- * Single-identifier FinGuard P2P QR payload (ADR-007).
- */
-export function buildReceiveQrPayload(
-  walletId: string,
-  options?: { amount?: string; note?: string },
-): string {
-  const base = `finguard://pay?v=1&walletId=${encodeURIComponent(walletId)}`;
-  const params: string[] = [];
-  const cleanAmount = (options?.amount ?? '').replace(/\D/g, '');
-  if (cleanAmount && BigInt(cleanAmount) > 0n) {
-    params.push(`amount=${cleanAmount}`);
-  }
-  const cleanNote = (options?.note ?? '').trim();
-  if (cleanNote) {
-    params.push(`note=${encodeURIComponent(cleanNote)}`);
-  }
-  return params.length ? `${base}&${params.join('&')}` : base;
-}
-
-/**
- * Shareable web payment link (ADR-013) routed through AuthGuard + server recipient-lookup.
- */
-export function buildWebPaymentLink(
-  walletId: string,
-  options?: { amount?: string; note?: string },
-): string {
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:5173';
-  const params = new URLSearchParams({ walletId });
-  const cleanAmount = (options?.amount ?? '').replace(/\D/g, '');
-  if (cleanAmount && BigInt(cleanAmount) > 0n) {
-    params.set('amount', cleanAmount);
-  }
-  const cleanNote = (options?.note ?? '').trim();
-  if (cleanNote) {
-    params.set('note', cleanNote);
-  }
-  return `${origin}/transfer?${params.toString()}`;
-}
-
-/**
- * Decodes JWT `exp` claim client-side to surface a proactive expiry warning (< 5 min, ADR-013).
+ * Decodes token expiry claim client-side to surface a proactive session expiry notice.
  */
 export function getJwtSecondsRemaining(token: string | null): number | null {
   if (!token) return null;
@@ -97,10 +57,26 @@ export function getJwtSecondsRemaining(token: string | null): number | null {
   }
 }
 
-export const DEFAULT_VND_LIMITS = {
-  topUpMin: 10_000n,
-  topUpMax: 50_000_000n,
-  transferMin: 1_000n,
-  transferMaxPerTx: 20_000_000n,
-  transferDailyLimit: 100_000_000n,
-} as const;
+export function formatCountdown(expiresAtIso: string | null, nowMs = Date.now()): string {
+  if (!expiresAtIso) return 'No expiry set';
+  const target = Date.parse(expiresAtIso);
+  if (Number.isNaN(target)) return 'No expiry set';
+  const diffSec = Math.max(0, Math.floor((target - nowMs) / 1000));
+  if (diffSec === 0) return 'Expired';
+  const mins = Math.floor(diffSec / 60);
+  const secs = diffSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return 'Not yet recorded';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'Not yet recorded';
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}
