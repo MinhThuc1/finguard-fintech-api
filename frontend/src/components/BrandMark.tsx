@@ -325,7 +325,7 @@ export function BrandLockup({
         className="flex flex-col"
       >
         <span className={`leading-none font-semibold tracking-[-0.03em] ${dims.text} ${wordClass}`}>
-          FinGuard
+          FlowGuard
         </span>
         {tagline && <span className={`mt-1 text-muted ${dims.tagline}`}>{tagline}</span>}
       </motion.div>
