@@ -1,90 +1,57 @@
 import {
-  AlertCircle,
+  Building2,
   CheckCircle2,
-  Eye,
-  EyeOff,
-  KeyRound,
+  FlaskConical,
   Loader2,
   LogOut,
+  Radio,
+  Settings,
   ShieldCheck,
   User,
 } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { motion } from 'motion/react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ThemeToggleButton } from '../components/AppShell';
-import { MotionItem, MotionPage } from '../components/MotionPrimitives';
+import { ChangePasswordModal } from '../components/ChangePasswordModal';
+import { FG_SPRING, MotionItem, MotionPage } from '../components/MotionPrimitives';
+import { SettingsModal } from '../components/SettingsModal';
 import { SignOutConfirmModal } from '../components/SignOutConfirmModal';
-import { changeAccountPassword, v1Logout } from '../lib/flowguard-api';
-import { getRoleLabel, toFriendlyErrorMessage } from '../lib/flowguard-domain';
-import { formatDateTime } from '../lib/format';
+import { v1Logout } from '../lib/flowguard-api';
+import { getRoleLabel } from '../lib/flowguard-domain';
+import { formatDateTime, getInitials } from '../lib/format';
 import { useAuthStore } from '../store/auth.store';
 import { useUiStore } from '../store/ui.store';
 
 export function AccountPage() {
   const user = useAuthStore((s) => s.user);
   const refreshToken = useAuthStore((s) => s.refreshToken);
-  const setTokens = useAuthStore((s) => s.setTokens);
+  const activeWorkspaceId = useAuthStore((s) => s.activeWorkspaceId);
+  const environmentMode = useAuthStore((s) => s.environmentMode);
   const clearSession = useAuthStore((s) => s.clearSession);
   const showToast = useUiStore((s) => s.showToast);
   const navigate = useNavigate();
 
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPasswords, setShowPasswords] = useState(false);
-  const [savingPassword, setSavingPassword] = useState(false);
-  const [passwordError, setPasswordError] = useState('');
-  const [passwordSuccess, setPasswordSuccess] = useState('');
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   if (!user) return null;
 
-  const handlePasswordChange = async (event: FormEvent) => {
-    event.preventDefault();
-    setPasswordError('');
-    setPasswordSuccess('');
+  const initials = getInitials(user.fullName);
+  const activeMembership =
+    user.memberships.find((m) => m.status === 'ACTIVE' && m.workspaceId === activeWorkspaceId) ??
+    user.memberships.find((m) => m.status === 'ACTIVE') ??
+    null;
 
-    if (!currentPassword) {
-      setPasswordError('Enter your current password.');
-      return;
-    }
-    if (
-      newPassword.length < 8 ||
-      !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/.test(newPassword)
-    ) {
-      setPasswordError(
-        'New password must be at least 8 characters and include uppercase, lowercase, a number, and a symbol.',
-      );
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPasswordError('New password and confirmation do not match.');
-      return;
-    }
+  const handleOpenChangePassword = () => {
+    setSettingsOpen(false);
+    setChangePasswordOpen(true);
+  };
 
-    setSavingPassword(true);
-    try {
-      const res = await changeAccountPassword({ currentPassword, newPassword });
-      setTokens(res.accessToken);
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-      setPasswordSuccess('Your password has been updated.');
-      showToast('Password updated');
-    } catch (err) {
-      const code = (err as { response?: { data?: { code?: string; errorCode?: string } } })
-        ?.response?.data;
-      if (code?.code === 'INVALID_CREDENTIALS' || code?.errorCode === 'INVALID_CREDENTIALS') {
-        setPasswordError('Your current password is incorrect.');
-      } else {
-        setPasswordError(
-          toFriendlyErrorMessage(err, 'Could not update your password right now. Please try again.'),
-        );
-      }
-    } finally {
-      setSavingPassword(false);
-    }
+  const handleBackToSettings = () => {
+    setChangePasswordOpen(false);
+    setSettingsOpen(true);
   };
 
   const handleSignOut = async () => {
@@ -106,29 +73,46 @@ export function AccountPage() {
 
   return (
     <MotionPage className="space-y-6">
-      <MotionItem className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="tabular-mono text-[11px] font-medium tracking-[0.12em] text-muted-subtle uppercase">
-            Profile &amp; Security
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            Your Account
-          </h1>
-          <p className="mt-1 text-sm text-muted">
-            Review your workspace memberships, update your password, or sign out safely.
-          </p>
+      {/* Profile Header with Settings Trigger */}
+      <MotionItem className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-6">
+        <div className="flex items-center gap-4">
+          <div
+            aria-hidden="true"
+            className="tabular-mono flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-accent-line bg-accent-soft text-base font-semibold text-accent"
+          >
+            {initials}
+          </div>
+          <div>
+            <p className="tabular-mono text-[11px] font-medium tracking-[0.12em] text-muted-subtle uppercase">
+              Profile
+            </p>
+            <h1 className="mt-0.5 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
+              {user.fullName}
+            </h1>
+            <p className="mt-0.5 text-sm text-muted">{user.email}</p>
+          </div>
         </div>
 
-        <ThemeToggleButton showLabel />
+        <motion.button
+          type="button"
+          whileHover={{ y: -1 }}
+          whileTap={{ scale: 0.98 }}
+          transition={FG_SPRING}
+          onClick={() => setSettingsOpen(true)}
+          className="inline-flex min-h-10 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink transition-colors hover:bg-surface-2"
+        >
+          <Settings size={15} className="text-accent" />
+          <span>Settings</span>
+        </motion.button>
       </MotionItem>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Profile & Memberships (7 cols) */}
+        {/* Left: Identity & Workspace Memberships (7 cols) */}
         <MotionItem className="space-y-5 lg:col-span-7">
           <section className="rounded-lg border border-line bg-surface p-6">
             <div className="flex items-center gap-2 text-sm font-semibold text-ink">
               <User size={16} className="text-accent" />
-              <span>Identity</span>
+              <span>Personal details</span>
             </div>
             <dl className="mt-4 space-y-3 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
@@ -140,7 +124,7 @@ export function AccountPage() {
                 <dd className="font-medium text-ink">{user.email}</dd>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-                <dt className="text-muted">Email verification</dt>
+                <dt className="text-muted">Email status</dt>
                 <dd className="inline-flex items-center gap-1.5 font-medium text-success">
                   <CheckCircle2 size={14} />
                   <span>
@@ -151,7 +135,7 @@ export function AccountPage() {
                 </dd>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <dt className="text-muted">Platform role</dt>
+                <dt className="text-muted">Account type</dt>
                 <dd className="font-medium text-ink">
                   {user.role === 'ADMIN' ? 'Platform Administrator' : 'Standard Member'}
                 </dd>
@@ -162,7 +146,7 @@ export function AccountPage() {
           <section className="rounded-lg border border-line bg-surface p-6">
             <div className="flex items-center gap-2 text-sm font-semibold text-ink">
               <ShieldCheck size={16} className="text-accent" />
-              <span>Workspace Memberships</span>
+              <span>Workspace memberships</span>
             </div>
 
             {user.memberships.length === 0 ? (
@@ -198,108 +182,42 @@ export function AccountPage() {
           </section>
         </MotionItem>
 
-        {/* Right: Password & Session Controls (5 cols) */}
+        {/* Right: Active Workspace Snapshot & Session Control (5 cols) */}
         <MotionItem className="space-y-5 lg:col-span-5">
           <section className="rounded-lg border border-line bg-surface p-6">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-                <KeyRound size={16} className="text-accent" />
-                <span>Change password</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowPasswords((v) => !v)}
-                className="inline-flex items-center gap-1 text-xs text-muted hover:text-ink"
-              >
-                {showPasswords ? <EyeOff size={14} /> : <Eye size={14} />}
-                <span>{showPasswords ? 'Hide' : 'Show'}</span>
-              </button>
+            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+              <Building2 size={16} className="text-accent" />
+              <span>Current context</span>
             </div>
-
-            {passwordError && (
-              <div
-                role="alert"
-                className="mt-3 flex items-start gap-2 rounded-md border border-danger-line bg-danger-soft px-3 py-2.5 text-xs text-danger"
-              >
-                <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                <span>{passwordError}</span>
+            <dl className="mt-4 space-y-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+                <dt className="text-muted">Active workspace</dt>
+                <dd className="font-semibold text-ink">
+                  {activeMembership ? activeMembership.workspace.name : 'None selected'}
+                </dd>
               </div>
-            )}
-
-            {passwordSuccess && (
-              <div
-                role="status"
-                className="mt-3 flex items-start gap-2 rounded-md border border-success-line bg-success-soft px-3 py-2.5 text-xs text-success"
-              >
-                <CheckCircle2 size={14} className="mt-0.5 shrink-0" />
-                <span>{passwordSuccess}</span>
-              </div>
-            )}
-
-            <form onSubmit={handlePasswordChange} className="mt-4 space-y-3.5">
-              <div>
-                <label
-                  htmlFor="current-pw"
-                  className="mb-1 block text-xs font-medium text-ink"
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <dt className="text-muted">Mode</dt>
+                <dd
+                  className={`inline-flex items-center gap-1.5 font-medium ${
+                    environmentMode === 'LIVE' ? 'text-danger' : 'text-warning'
+                  }`}
                 >
-                  Current password
-                </label>
-                <input
-                  id="current-pw"
-                  type={showPasswords ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full rounded-md border border-line bg-[var(--input-bg)] px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
-                />
+                  {environmentMode === 'LIVE' ? (
+                    <Radio size={14} />
+                  ) : (
+                    <FlaskConical size={14} />
+                  )}
+                  <span>{environmentMode === 'LIVE' ? 'Live' : 'Sandbox'}</span>
+                </dd>
               </div>
-
-              <div>
-                <label htmlFor="new-pw" className="mb-1 block text-xs font-medium text-ink">
-                  New password
-                </label>
-                <input
-                  id="new-pw"
-                  type={showPasswords ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full rounded-md border border-line bg-[var(--input-bg)] px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="confirm-pw"
-                  className="mb-1 block text-xs font-medium text-ink"
-                >
-                  Confirm new password
-                </label>
-                <input
-                  id="confirm-pw"
-                  type={showPasswords ? 'text' : 'password'}
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full rounded-md border border-line bg-[var(--input-bg)] px-3 py-2 text-sm text-ink focus:border-accent focus:outline-none"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={savingPassword}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-action px-4 py-2.5 text-xs font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-60"
-              >
-                {savingPassword && <Loader2 size={14} className="animate-spin" />}
-                <span>Update password</span>
-              </button>
-            </form>
+            </dl>
           </section>
 
           <section className="rounded-lg border border-line bg-surface p-6">
             <div className="text-sm font-semibold text-ink">Active session</div>
             <p className="mt-1 text-xs leading-relaxed text-muted">
-              Signing out revokes this browser’s active session on the server immediately.
+              Signing out ends your active session on this browser immediately.
             </p>
             <button
               type="button"
@@ -314,6 +232,21 @@ export function AccountPage() {
         </MotionItem>
       </div>
 
+      {/* Settings Hub Modal */}
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onOpenChangePassword={handleOpenChangePassword}
+      />
+
+      {/* Change Password Popup Modal */}
+      <ChangePasswordModal
+        open={changePasswordOpen}
+        onClose={() => setChangePasswordOpen(false)}
+        onBack={handleBackToSettings}
+      />
+
+      {/* Sign Out Confirmation Warning */}
       <SignOutConfirmModal
         open={confirmSignOutOpen}
         signingOut={signingOut}

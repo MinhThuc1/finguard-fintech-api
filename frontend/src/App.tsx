@@ -158,6 +158,7 @@ export default function App() {
             <Route path="/collections" element={<CollectionsPage />} />
             <Route path="/team" element={<TeamPage />} />
             <Route path="/integrations" element={<IntegrationsPage />} />
+            <Route path="/profile" element={<AccountPage />} />
             <Route path="/account" element={<AccountPage />} />
           </Route>
 

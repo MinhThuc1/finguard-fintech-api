@@ -18,6 +18,7 @@ const ALLOWED_SEPAY_CHECKOUT_HOSTS = new Set([
 const ERROR_CODE_MESSAGES: Record<string, string> = {
   EMAIL_ALREADY_REGISTERED: 'An account with this email already exists. Try signing in instead.',
   INVALID_CREDENTIALS: 'Your email or password is incorrect.',
+  PASSWORD_UNCHANGED: 'New password must be different from your current password.',
   ACCOUNT_NOT_ACTIVE: 'Please verify your email address before signing in.',
   INVALID_OR_EXPIRED_CHALLENGE: 'This verification code is invalid or has expired. Request a new code.',
   INVALID_OR_EXPIRED_INVITATION: 'This workspace invitation is invalid, expired, or belongs to another account.',
@@ -464,4 +465,55 @@ export function upsertScopedIntent(
     // ignore storage quota errors
   }
   return next;
+}
+
+export interface PasswordStrengthResult {
+  score: number;
+  total: number;
+  percent: number;
+  barColor: string;
+  hint: string;
+  isStrong: boolean;
+  meetsConstraints: boolean;
+  checks: Array<{ ok: boolean; label: string }>;
+}
+
+export function evaluatePasswordStrength(password: string): PasswordStrengthResult {
+  const checks = [
+    { ok: password.length >= 8 && password.length <= 72, label: '8+ chars' },
+    { ok: /[A-Z]/.test(password), label: 'uppercase' },
+    { ok: /[a-z]/.test(password), label: 'lowercase' },
+    { ok: /\d/.test(password), label: 'number' },
+    { ok: /[^A-Za-z0-9]/.test(password), label: 'symbol' },
+  ];
+  const score = checks.filter((c) => c.ok).length;
+  const missing = checks.filter((c) => !c.ok).map((c) => c.label);
+  const percent = (score / checks.length) * 100;
+  const barColor =
+    score === 5
+      ? 'bg-success'
+      : score >= 3
+        ? 'bg-warning'
+        : score >= 1
+          ? 'bg-danger'
+          : 'bg-line-strong';
+  const hint =
+    password.length > 72
+      ? 'Password must be 72 characters or fewer.'
+      : score === 5
+        ? 'Strong password'
+        : password.length === 0
+          ? 'Use 8+ chars with uppercase, lowercase, number, and symbol.'
+          : `Add ${missing.join(', ')}.`;
+
+  return {
+    score,
+    total: checks.length,
+    percent,
+    barColor,
+    hint,
+    isStrong: score === 5,
+    meetsConstraints: score === 5,
+    checks,
+  };
 }

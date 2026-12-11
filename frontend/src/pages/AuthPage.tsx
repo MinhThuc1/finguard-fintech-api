@@ -26,7 +26,10 @@ import {
   v1ResendVerification,
   v1VerifyEmail,
 } from '../lib/flowguard-api';
-import { toFriendlyErrorMessage } from '../lib/flowguard-domain';
+import {
+  evaluatePasswordStrength,
+  toFriendlyErrorMessage,
+} from '../lib/flowguard-domain';
 import { getSafeReturnUrl } from '../lib/format';
 import { useAuthStore } from '../store/auth.store';
 import { useUiStore } from '../store/ui.store';
@@ -124,33 +127,7 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
     };
   }, [urlVerifyToken, searchParams, setSearchParams, showToast]);
 
-  const passwordStrength = useMemo(() => {
-    const checks = [
-      { ok: password.length >= 8, label: '8+ chars' },
-      { ok: /[A-Z]/.test(password), label: 'uppercase' },
-      { ok: /[a-z]/.test(password), label: 'lowercase' },
-      { ok: /\d/.test(password), label: 'number' },
-      { ok: /[^A-Za-z0-9]/.test(password), label: 'symbol' },
-    ];
-    const score = checks.filter((c) => c.ok).length;
-    const missing = checks.filter((c) => !c.ok).map((c) => c.label);
-    const percent = (score / checks.length) * 100;
-    const barColor =
-      score === 5
-        ? 'bg-success'
-        : score >= 3
-          ? 'bg-warning'
-          : score >= 1
-            ? 'bg-danger'
-            : 'bg-line-strong';
-    const hint =
-      score === 5
-        ? 'Strong password'
-        : password.length === 0
-          ? 'Use 8+ chars with uppercase, lowercase, number, and symbol.'
-          : `Add ${missing.join(', ')}.`;
-    return { score, percent, barColor, hint, isStrong: score === 5 };
-  }, [password]);
+  const passwordStrength = useMemo(() => evaluatePasswordStrength(password), [password]);
 
   const switchMode = (nextMode: AuthMode) => {
     if (submitting || autoVerifyingLink) return;
@@ -192,8 +169,11 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
     if (!cleanEmail || !cleanEmail.includes('@')) {
       errs.email = 'Enter a valid email';
     }
-    if (mode === 'register' ? password.length < 8 : !password) {
-      errs.password = mode === 'register' ? 'At least 8 characters' : 'Enter your password';
+    if (mode === 'register' ? !passwordStrength.meetsConstraints : !password) {
+      errs.password =
+        mode === 'register'
+          ? 'Use 8+ chars with uppercase, lowercase, number, and symbol'
+          : 'Enter your password';
     }
 
     if (Object.keys(errs).length > 0) {

@@ -124,10 +124,10 @@ const NAV_ITEMS = [
     match: (p: string) => p.startsWith('/integrations'),
   },
   {
-    to: '/account',
-    label: 'Account',
+    to: '/profile',
+    label: 'Profile',
     icon: User,
-    match: (p: string) => p.startsWith('/account'),
+    match: (p: string) => p.startsWith('/profile') || p.startsWith('/account'),
   },
 ] as const;
 

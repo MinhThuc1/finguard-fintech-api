@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  evaluatePasswordStrength,
   getPaymentRailAvailability,
   getRolePermissions,
   isAllowedSePayCheckoutUrl,
@@ -114,4 +115,23 @@ test('getRolePermissions enforces workspace role boundaries and platform admin p
   assert.equal(ownerAdmin.canManageTeam, true);
   assert.equal(ownerAdmin.canManageIntent, true);
   assert.equal(ownerAdmin.canRunProviderProbe, true);
+});
+
+test('evaluatePasswordStrength enforces all five create-account password constraints', () => {
+  const weak = evaluatePasswordStrength('abc');
+  assert.equal(weak.meetsConstraints, false);
+  assert.equal(weak.score, 1);
+
+  const missingSymbol = evaluatePasswordStrength('FlowGuard2026');
+  assert.equal(missingSymbol.meetsConstraints, false);
+  assert.equal(missingSymbol.score, 4);
+  assert.ok(missingSymbol.hint.includes('symbol'));
+
+  const strong = evaluatePasswordStrength('FlowGuard!2026');
+  assert.equal(strong.meetsConstraints, true);
+  assert.equal(strong.score, 5);
+  assert.equal(strong.isStrong, true);
+
+  const tooLong = evaluatePasswordStrength(`A1!${'a'.repeat(70)}`);
+  assert.equal(tooLong.meetsConstraints, false);
 });
