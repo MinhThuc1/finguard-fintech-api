@@ -3,12 +3,17 @@ import {
   Ban,
   CheckCircle2,
   Clock3,
+  CreditCard,
+  FileText,
   FlaskConical,
+  KeyRound,
+  Landmark,
+  Link2,
   Loader2,
-  PlugZap,
   Radio,
   RefreshCw,
   ShieldCheck,
+  Volume2,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { MotionItem, MotionPage } from '../components/MotionPrimitives';
@@ -18,23 +23,44 @@ import {
   probeProviderCapabilities,
 } from '../lib/flowguard-api';
 import {
-  getCapabilityPresentation,
+  buildProviderServiceCards,
   getCapabilityStatusPresentation,
   getConnectionStatusPresentation,
-  getFamilyLabel,
   getRolePermissions,
-  toFriendlyCapabilityReason,
   toFriendlyErrorMessage,
+  type ProviderServiceCardModel,
 } from '../lib/flowguard-domain';
 import { formatDateTime } from '../lib/format';
 import { useAuthStore } from '../store/auth.store';
 import { useUiStore } from '../store/ui.store';
-import type { ProviderCapabilityItem, ProviderConnectionItem } from '../types';
+import type {
+  ProviderCapabilityItem,
+  ProviderConnectionItem,
+  ProviderFamily,
+} from '../types';
 
-function formatCredentialStatus(credentialRef: string): string {
-  if (credentialRef === 'BLOCKED') return 'Not supported yet';
-  if (credentialRef === 'UNCONFIGURED') return 'Not configured';
-  return 'Configured securely on server';
+function renderFamilyIcon(family: ProviderFamily) {
+  switch (family) {
+    case 'BANKING_V2':
+      return <Landmark size={17} className="shrink-0 text-accent" />;
+    case 'PAYMENT_GATEWAY':
+      return <CreditCard size={17} className="shrink-0 text-accent" />;
+    case 'BANK_HUB':
+      return <Link2 size={17} className="shrink-0 text-accent" />;
+    case 'EINVOICE':
+      return <FileText size={17} className="shrink-0 text-accent" />;
+    case 'OAUTH2':
+      return <KeyRound size={17} className="shrink-0 text-muted" />;
+    case 'SPEAKER':
+      return <Volume2 size={17} className="shrink-0 text-muted" />;
+  }
+}
+
+function getCardBadge(status: ProviderServiceCardModel['connectionStatus']) {
+  if (status === 'UNAVAILABLE') {
+    return { label: 'Unavailable', tone: 'neutral' as const };
+  }
+  return getConnectionStatusPresentation(status);
 }
 
 export function IntegrationsPage() {
@@ -66,7 +92,7 @@ export function IntegrationsPage() {
       setCapabilities(caps);
     } catch (err) {
       setError(
-        toFriendlyErrorMessage(err, 'Could not load SePay integration details right now.'),
+        toFriendlyErrorMessage(err, 'Could not load SePay setup status right now.'),
       );
     } finally {
       setLoading(false);
@@ -98,37 +124,138 @@ export function IntegrationsPage() {
     }
   };
 
-  const groupedCapabilities = useMemo(() => {
-    const groups = new Map<string, ProviderCapabilityItem[]>();
-    for (const item of capabilities) {
-      const { group } = getCapabilityPresentation(item.capability);
-      const list = groups.get(group) ?? [];
-      list.push(item);
-      groups.set(group, list);
-    }
-    return Array.from(groups.entries());
-  }, [capabilities]);
+  const serviceCards = useMemo(
+    () => buildProviderServiceCards(connections, capabilities, environmentMode),
+    [connections, capabilities, environmentMode],
+  );
 
-  const enabledCount = capabilities.filter((c) => c.availability === 'ENABLED').length;
-  const unverifiedCount = capabilities.filter((c) => c.availability === 'UNVERIFIED').length;
-  const blockedCount = capabilities.filter((c) => c.availability === 'BLOCKED').length;
+  const coreCards = useMemo(
+    () => serviceCards.filter((card) => !card.isOptionalAddon),
+    [serviceCards],
+  );
+  const optionalCards = useMemo(
+    () => serviceCards.filter((card) => card.isOptionalAddon),
+    [serviceCards],
+  );
+
+  const allCapabilities = useMemo(
+    () => serviceCards.flatMap((card) => card.capabilities),
+    [serviceCards],
+  );
+  const enabledCount = allCapabilities.filter((c) => c.availability === 'ENABLED').length;
+  const unverifiedCount = allCapabilities.filter((c) => c.availability === 'UNVERIFIED').length;
+  const blockedCount = allCapabilities.filter((c) => c.availability === 'BLOCKED').length;
+  const hasServerReceipts = connections.length > 0 || capabilities.length > 0;
+
+  const renderServiceCard = (card: ProviderServiceCardModel) => {
+    const connBadge = getCardBadge(card.connectionStatus);
+
+    return (
+      <section
+        key={card.family}
+        className={`flex flex-col rounded-lg border border-line bg-surface ${
+          card.isOptionalAddon ? 'opacity-90' : ''
+        }`}
+      >
+        {/* Card Header */}
+        <div className="border-b border-line px-5 py-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              {renderFamilyIcon(card.family)}
+              <h2 className="text-sm font-semibold tracking-tight text-ink">{card.title}</h2>
+            </div>
+
+            <span
+              className={`shrink-0 rounded border px-2 py-0.5 text-[11px] font-medium ${
+                connBadge.tone === 'success'
+                  ? 'border-success-line bg-success-soft text-success'
+                  : connBadge.tone === 'warning'
+                    ? 'border-warning-line bg-warning-soft text-warning'
+                    : connBadge.tone === 'danger'
+                      ? 'border-danger-line bg-danger-soft text-danger'
+                      : 'border-line bg-surface-2 text-muted'
+              }`}
+            >
+              {connBadge.label}
+            </span>
+          </div>
+
+          <p className="mt-1.5 text-xs leading-relaxed text-muted">{card.summary}</p>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-subtle">
+            <span>{card.credentialLabel}</span>
+            <span className="tabular-mono">
+              {card.lastVerifiedAt
+                ? `Checked ${formatDateTime(card.lastVerifiedAt)}`
+                : 'Not checked yet'}
+            </span>
+          </div>
+        </div>
+
+        {/* Capability Rows (read-only status + plain reason; zero buttons for blocked items) */}
+        <div className="divide-y divide-line">
+          {card.capabilities.map((cap) => {
+            const statusBadge = getCapabilityStatusPresentation(cap.availability);
+            return (
+              <div
+                key={cap.capability}
+                className="flex flex-col gap-1.5 px-5 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-ink">{cap.label}</span>
+                    {cap.bankCode && (
+                      <span className="tabular-mono rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[10px] text-muted">
+                        {cap.bankCode}
+                        {cap.accountRef ? ` · ${cap.accountRef}` : ''}
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">{cap.reason}</p>
+                </div>
+
+                <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
+                  <span
+                    className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
+                      statusBadge.tone === 'success'
+                        ? 'border-success-line bg-success-soft text-success'
+                        : statusBadge.tone === 'warning'
+                          ? 'border-warning-line bg-warning-soft text-warning'
+                          : 'border-line bg-surface-2 text-muted'
+                    }`}
+                  >
+                    {statusBadge.label}
+                  </span>
+                  {cap.verifiedAt && (
+                    <span className="tabular-mono text-[10px] text-muted-subtle">
+                      {formatDateTime(cap.verifiedAt)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  };
 
   return (
     <MotionPage className="space-y-6">
       <MotionItem className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="tabular-mono text-[11px] font-medium tracking-[0.12em] text-muted-subtle uppercase">
-            SePay Provider Access · {environmentMode === 'LIVE' ? 'Live' : 'Sandbox'}
+            SePay Setup · {environmentMode === 'LIVE' ? 'Live' : 'Sandbox'}
           </p>
           <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">
-            Integrations &amp; Capabilities
+            Service Setup &amp; Capabilities
           </h1>
           <p className="mt-1 text-sm text-muted">
-            See which SePay services are verified on your account in{' '}
+            Review verified SePay connections in{' '}
             <strong className="text-ink">
               {environmentMode === 'LIVE' ? 'Live mode' : 'Sandbox mode'}
             </strong>
-            . Unavailable features stay disabled rather than simulated.
+            . Unavailable capabilities stay turned off rather than simulated.
           </p>
         </div>
 
@@ -178,7 +305,7 @@ export function IntegrationsPage() {
         </MotionItem>
       )}
 
-      {/* Summary Bar */}
+      {/* Asymmetric Readiness Overview Strip */}
       <MotionItem className="grid grid-cols-1 gap-4 md:grid-cols-12">
         <div className="flex items-center justify-between rounded-lg border border-line bg-surface p-5 md:col-span-5">
           <div>
@@ -192,9 +319,7 @@ export function IntegrationsPage() {
               <span>{environmentMode === 'LIVE' ? 'Live Environment' : 'Sandbox Environment'}</span>
             </div>
           </div>
-          <span className="tabular-mono text-xs text-muted">
-            {connections.length} service{connections.length === 1 ? '' : 's'}
-          </span>
+          <span className="tabular-mono text-xs text-muted">6 service families</span>
         </div>
 
         <div className="grid grid-cols-3 gap-3 md:col-span-7">
@@ -228,132 +353,38 @@ export function IntegrationsPage() {
         </div>
       </MotionItem>
 
+      {!loading && !hasServerReceipts && (
+        <MotionItem>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning-line bg-warning-soft px-4 py-3 text-xs text-warning">
+            <span>
+              No server verification check has been saved for{' '}
+              <strong>{environmentMode === 'LIVE' ? 'Live' : 'Sandbox'}</strong> mode yet. The
+              cards below show default availability until a check runs.
+            </span>
+          </div>
+        </MotionItem>
+      )}
+
       {loading ? (
         <MotionItem className="flex items-center gap-2 rounded-lg border border-line bg-surface px-5 py-10 text-sm text-muted">
           <Loader2 size={16} className="animate-spin" />
-          <span>Loading SePay connections and capabilities…</span>
-        </MotionItem>
-      ) : connections.length === 0 && capabilities.length === 0 ? (
-        <MotionItem className="rounded-lg border border-line bg-surface p-8">
-          <div className="flex items-center gap-2 text-base font-semibold text-ink">
-            <PlugZap size={18} className="text-accent" />
-            <span>
-              No SePay connection check has been recorded for{' '}
-              {environmentMode === 'LIVE' ? 'Live' : 'Sandbox'} mode yet
-            </span>
-          </div>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-            {perms.canRunProviderProbe
-              ? 'Click "Run connection check" above to verify which SePay banking and checkout services are active on this server.'
-              : 'Ask a platform administrator to run an initial connection check so your team can see verified SePay capabilities.'}
-          </p>
+          <span>Loading SePay service setup…</span>
         </MotionItem>
       ) : (
         <>
-          {/* Connections List */}
-          <MotionItem>
-            <section className="rounded-lg border border-line bg-surface">
-              <div className="border-b border-line px-5 py-4">
-                <h2 className="text-sm font-semibold text-ink">Connected SePay Services</h2>
-                <p className="mt-0.5 text-xs text-muted">
-                  Credentials stay encrypted on the server and are never shown in the browser.
-                </p>
-              </div>
-              <div className="divide-y divide-line">
-                {connections.map((conn) => {
-                  const badge = getConnectionStatusPresentation(conn.status);
-                  return (
-                    <div
-                      key={conn.id}
-                      className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-ink">
-                          {getFamilyLabel(conn.family)}
-                        </div>
-                        <div className="mt-0.5 text-xs text-muted">
-                          {formatCredentialStatus(conn.credentialRef)} · Last checked:{' '}
-                          <span className="tabular-mono">{formatDateTime(conn.lastVerifiedAt)}</span>
-                        </div>
-                      </div>
-                      <span
-                        className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
-                          badge.tone === 'success'
-                            ? 'border-success-line bg-success-soft text-success'
-                            : badge.tone === 'warning'
-                              ? 'border-warning-line bg-warning-soft text-warning'
-                              : badge.tone === 'danger'
-                                ? 'border-danger-line bg-danger-soft text-danger'
-                                : 'border-line bg-surface-2 text-muted'
-                        }`}
-                      >
-                        {badge.label}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
+          {/* Core 4 SePay Service Families */}
+          <MotionItem className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            {coreCards.map(renderServiceCard)}
           </MotionItem>
 
-          {/* Capability Matrix Grouped by Product Family */}
-          <MotionItem className="space-y-4">
-            {groupedCapabilities.map(([groupName, items]) => (
-              <section key={groupName} className="rounded-lg border border-line bg-surface">
-                <div className="border-b border-line px-5 py-3.5">
-                  <h3 className="text-sm font-semibold text-ink">{groupName}</h3>
-                </div>
-                <div className="divide-y divide-line">
-                  {items.map((cap) => {
-                    const { label } = getCapabilityPresentation(cap.capability);
-                    const statusBadge = getCapabilityStatusPresentation(cap.availability);
-                    const friendlyReason = toFriendlyCapabilityReason(
-                      cap.capability,
-                      cap.availability,
-                      cap.reason,
-                    );
-                    return (
-                      <div
-                        key={cap.id}
-                        className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-6"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-medium text-ink">{label}</span>
-                            {cap.bankCode && (
-                              <span className="tabular-mono rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[10px] text-muted">
-                                {cap.bankCode}
-                                {cap.accountRef ? ` · ${cap.accountRef}` : ''}
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-1 text-xs leading-relaxed text-muted">{friendlyReason}</p>
-                        </div>
-
-                        <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
-                          <span
-                            className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
-                              statusBadge.tone === 'success'
-                                ? 'border-success-line bg-success-soft text-success'
-                                : statusBadge.tone === 'warning'
-                                  ? 'border-warning-line bg-warning-soft text-warning'
-                                  : 'border-line bg-surface-2 text-muted'
-                            }`}
-                          >
-                            {statusBadge.label}
-                          </span>
-                          {cap.verifiedAt && (
-                            <span className="tabular-mono text-[10px] text-muted-subtle">
-                              {formatDateTime(cap.verifiedAt)}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            ))}
+          {/* Optional / Currently Blocked Add-On Families (OAuth2 & Speaker) */}
+          <MotionItem className="space-y-3">
+            <div className="text-xs font-medium tracking-[0.08em] text-muted-subtle uppercase">
+              Optional &amp; Access-Gated Add-Ons
+            </div>
+            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+              {optionalCards.map(renderServiceCard)}
+            </div>
           </MotionItem>
         </>
       )}

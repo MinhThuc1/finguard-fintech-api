@@ -118,10 +118,10 @@ const NAV_ITEMS = [
   },
   { to: '/team', label: 'Team', icon: Users, match: (p: string) => p.startsWith('/team') },
   {
-    to: '/integrations',
-    label: 'Integrations',
+    to: '/setup',
+    label: 'Setup',
     icon: PlugZap,
-    match: (p: string) => p.startsWith('/integrations'),
+    match: (p: string) => p.startsWith('/setup') || p.startsWith('/integrations'),
   },
   {
     to: '/profile',

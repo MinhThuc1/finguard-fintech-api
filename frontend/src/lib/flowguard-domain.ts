@@ -5,6 +5,7 @@ import type {
   IntentStatus,
   PaymentRail,
   ProviderCapabilityItem,
+  ProviderConnectionItem,
   ProviderFamily,
   ScopedIntentRecord,
   WorkspaceRole,
@@ -516,4 +517,194 @@ export function evaluatePasswordStrength(password: string): PasswordStrengthResu
     meetsConstraints: score === 5,
     checks,
   };
+}
+
+export interface ServiceCapabilityRow {
+  capability: string;
+  label: string;
+  availability: CapabilityStatus;
+  reason: string;
+  bankCode: string | null;
+  accountRef: string | null;
+  verifiedAt: string | null;
+}
+
+export interface ProviderServiceCardModel {
+  family: ProviderFamily;
+  title: string;
+  summary: string;
+  isOptionalAddon: boolean;
+  connectionStatus: ConnectionStatus | 'UNAVAILABLE';
+  credentialLabel: string;
+  lastVerifiedAt: string | null;
+  capabilities: ServiceCapabilityRow[];
+}
+
+interface DefaultServiceFamilySpec {
+  family: ProviderFamily;
+  title: string;
+  summary: string;
+  isOptionalAddon: boolean;
+  defaultCapabilities: Array<{
+    code: string;
+    defaultStatus: CapabilityStatus | ((env: EnvironmentMode) => CapabilityStatus);
+  }>;
+}
+
+export const SEPAY_SERVICE_CATALOG: DefaultServiceFamilySpec[] = [
+  {
+    family: 'BANKING_V2',
+    title: 'Bank Accounts & QR',
+    summary: 'Direct bank transfer QR, order virtual accounts, transaction feeds, and eligible refunds.',
+    isOptionalAddon: false,
+    defaultCapabilities: [
+      { code: 'BANK_ACCOUNT_READ', defaultStatus: 'UNVERIFIED' },
+      { code: 'BANK_TRANSACTION_READ', defaultStatus: 'UNVERIFIED' },
+      { code: 'BANK_WEBHOOK', defaultStatus: 'UNVERIFIED' },
+      { code: 'DIRECT_QR', defaultStatus: 'UNVERIFIED' },
+      { code: 'ORDER_VA', defaultStatus: 'UNVERIFIED' },
+      {
+        code: 'BANK_REFUND',
+        defaultStatus: (env) => (env === 'LIVE' ? 'BLOCKED' : 'UNVERIFIED'),
+      },
+      { code: 'GENERAL_PAYOUT', defaultStatus: 'BLOCKED' },
+    ],
+  },
+  {
+    family: 'PAYMENT_GATEWAY',
+    title: 'Hosted Checkout',
+    summary: 'SePay-hosted customer checkout links for bank transfer, NAPAS, and approved card rails.',
+    isOptionalAddon: false,
+    defaultCapabilities: [
+      { code: 'PG_BANK_TRANSFER', defaultStatus: 'UNVERIFIED' },
+      { code: 'PG_NAPAS', defaultStatus: 'UNVERIFIED' },
+      { code: 'PG_CARD', defaultStatus: 'UNVERIFIED' },
+    ],
+  },
+  {
+    family: 'BANK_HUB',
+    title: 'Bank Hub Sync',
+    summary: 'Hosted bank linking, consent management, balance sync, and official Sandbox simulation.',
+    isOptionalAddon: false,
+    defaultCapabilities: [
+      { code: 'HUB_LINK', defaultStatus: 'UNVERIFIED' },
+      { code: 'HUB_TRANSACTION_READ', defaultStatus: 'UNVERIFIED' },
+      {
+        code: 'HUB_SANDBOX_SIMULATE',
+        defaultStatus: (env) => (env === 'LIVE' ? 'BLOCKED' : 'UNVERIFIED'),
+      },
+    ],
+  },
+  {
+    family: 'EINVOICE',
+    title: 'Electronic Invoices',
+    summary: 'Discover invoice templates and issue or adjust electronic invoices through SePay.',
+    isOptionalAddon: false,
+    defaultCapabilities: [
+      { code: 'INVOICE_DISCOVERY', defaultStatus: 'UNVERIFIED' },
+      { code: 'INVOICE_ISSUE', defaultStatus: 'UNVERIFIED' },
+    ],
+  },
+  {
+    family: 'OAUTH2',
+    title: 'Delegated Account Access',
+    summary: 'Optional delegated sign-in for SePay accounts once partner app access is approved.',
+    isOptionalAddon: true,
+    defaultCapabilities: [{ code: 'OAUTH_DELEGATION', defaultStatus: 'BLOCKED' }],
+  },
+  {
+    family: 'SPEAKER',
+    title: 'Payment Speaker',
+    summary: 'Optional voice alert speaker pairing once hardware and partner access are enabled.',
+    isOptionalAddon: true,
+    defaultCapabilities: [
+      { code: 'SPEAKER_PAIR', defaultStatus: 'BLOCKED' },
+      { code: 'SPEAKER_NOTIFY', defaultStatus: 'BLOCKED' },
+    ],
+  },
+];
+
+function formatCredentialStatusLabel(credentialRef: string | undefined, isBlockedOnly: boolean): string {
+  if (isBlockedOnly || credentialRef === 'BLOCKED') return 'Not available yet';
+  if (!credentialRef || credentialRef === 'UNCONFIGURED') return 'Not configured on server';
+  return 'Configured securely on server';
+}
+
+export function buildProviderServiceCards(
+  connections: ProviderConnectionItem[],
+  capabilities: ProviderCapabilityItem[],
+  environment: EnvironmentMode,
+): ProviderServiceCardModel[] {
+  const connByFamily = new Map<ProviderFamily, ProviderConnectionItem>();
+  for (const conn of connections) {
+    if (conn.environment === environment) {
+      connByFamily.set(conn.family, conn);
+    }
+  }
+
+  const capByCode = new Map<string, ProviderCapabilityItem>();
+  for (const cap of capabilities) {
+    if (cap.environment === environment) {
+      capByCode.set(cap.capability, cap);
+    }
+  }
+
+  return SEPAY_SERVICE_CATALOG.map((spec) => {
+    const conn = connByFamily.get(spec.family);
+    const seenCodes = new Set<string>();
+    const rows: ServiceCapabilityRow[] = [];
+
+    for (const def of spec.defaultCapabilities) {
+      seenCodes.add(def.code);
+      const live = capByCode.get(def.code);
+      const availability: CapabilityStatus =
+        live?.availability ??
+        (typeof def.defaultStatus === 'function'
+          ? def.defaultStatus(environment)
+          : def.defaultStatus);
+      const { label } = getCapabilityPresentation(def.code);
+      rows.push({
+        capability: def.code,
+        label,
+        availability,
+        reason: toFriendlyCapabilityReason(def.code, availability, live?.reason ?? null),
+        bankCode: live?.bankCode ?? null,
+        accountRef: live?.accountRef ?? null,
+        verifiedAt: live?.verifiedAt ?? null,
+      });
+    }
+
+    // Include any extra capabilities returned by the backend for this family
+    for (const cap of capabilities) {
+      if (
+        cap.environment === environment &&
+        cap.connection?.family === spec.family &&
+        !seenCodes.has(cap.capability)
+      ) {
+        const { label } = getCapabilityPresentation(cap.capability);
+        rows.push({
+          capability: cap.capability,
+          label,
+          availability: cap.availability,
+          reason: toFriendlyCapabilityReason(cap.capability, cap.availability, cap.reason),
+          bankCode: cap.bankCode,
+          accountRef: cap.accountRef,
+          verifiedAt: cap.verifiedAt,
+        });
+      }
+    }
+
+    const allBlocked = rows.every((r) => r.availability === 'BLOCKED');
+
+    return {
+      family: spec.family,
+      title: spec.title,
+      summary: spec.summary,
+      isOptionalAddon: spec.isOptionalAddon,
+      connectionStatus: allBlocked ? 'UNAVAILABLE' : (conn?.status ?? 'PENDING'),
+      credentialLabel: formatCredentialStatusLabel(conn?.credentialRef, allBlocked),
+      lastVerifiedAt: conn?.lastVerifiedAt ?? null,
+      capabilities: rows,
+    };
+  });
 }

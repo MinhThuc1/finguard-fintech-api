@@ -371,7 +371,7 @@ export function WorkspaceOverviewPage() {
                   <span>SePay Readiness · {environmentMode === 'LIVE' ? 'Live' : 'Sandbox'}</span>
                 </div>
                 <Link
-                  to="/integrations"
+                  to="/setup"
                   className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
                 >
                   <span>Inspect all</span>
@@ -510,16 +510,16 @@ export function WorkspaceOverviewPage() {
             </Link>
 
             <Link
-              to="/integrations"
+              to="/setup"
               className="group flex items-start justify-between gap-4 rounded-lg border border-line bg-surface p-5 transition-colors hover:border-line-strong hover:bg-surface-2 md:col-span-3"
             >
               <div>
                 <div className="flex items-center gap-2 text-sm font-semibold text-ink">
                   <PlugZap size={17} className="text-accent" />
-                  <span>Integrations</span>
+                  <span>Service Setup</span>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                  Review connected SePay products and verified capabilities.
+                  Review connected SePay services and verified capabilities.
                 </p>
               </div>
               <ArrowRight

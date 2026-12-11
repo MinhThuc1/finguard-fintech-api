@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  buildProviderServiceCards,
   evaluatePasswordStrength,
   getPaymentRailAvailability,
   getRolePermissions,
@@ -134,4 +135,26 @@ test('evaluatePasswordStrength enforces all five create-account password constra
 
   const tooLong = evaluatePasswordStrength(`A1!${'a'.repeat(70)}`);
   assert.equal(tooLong.meetsConstraints, false);
+});
+
+test('buildProviderServiceCards always returns all 6 SePay families with honest defaults before probe', () => {
+  const sandboxCards = buildProviderServiceCards([], [], 'SANDBOX');
+  assert.deepEqual(
+    sandboxCards.map((c) => c.family),
+    ['BANKING_V2', 'PAYMENT_GATEWAY', 'BANK_HUB', 'EINVOICE', 'OAUTH2', 'SPEAKER'],
+  );
+
+  const banking = sandboxCards.find((c) => c.family === 'BANKING_V2')!;
+  const payout = banking.capabilities.find((cap) => cap.capability === 'GENERAL_PAYOUT')!;
+  assert.equal(payout.availability, 'BLOCKED');
+
+  const liveCards = buildProviderServiceCards([], [], 'LIVE');
+  const liveHub = liveCards.find((c) => c.family === 'BANK_HUB')!;
+  const sim = liveHub.capabilities.find((cap) => cap.capability === 'HUB_SANDBOX_SIMULATE')!;
+  assert.equal(sim.availability, 'BLOCKED');
+
+  const oauth = liveCards.find((c) => c.family === 'OAUTH2')!;
+  const speaker = liveCards.find((c) => c.family === 'SPEAKER')!;
+  assert.equal(oauth.connectionStatus, 'UNAVAILABLE');
+  assert.equal(speaker.connectionStatus, 'UNAVAILABLE');
 });
