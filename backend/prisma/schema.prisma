@@ -13,6 +13,7 @@ enum UserRole {
 }
 
 enum UserStatus {
+  PENDING
   ACTIVE
   SUSPENDED
 }
@@ -79,18 +80,48 @@ enum AccountType {
   UNKNOWN
 }
 
-model User {
-  id           String     @id @default(uuid())
-  email        String     @unique
-  passwordHash String
-  fullName     String
-  role         UserRole   @default(USER)
-  status       UserStatus @default(ACTIVE)
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+enum WorkspaceStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
 
-  wallet   Wallet?
-  payments Payment[]
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+  REVOKED
+}
+
+enum WorkspaceRole {
+  OWNER
+  CASHIER
+  FINANCE
+  APPROVER
+  AUDITOR
+  SECURITY_ANALYST
+}
+
+enum ChallengePurpose {
+  EMAIL_VERIFY
+  WORKSPACE_INVITE
+}
+
+model User {
+  id              String     @id @default(uuid())
+  email           String     @unique
+  passwordHash    String
+  fullName        String
+  role            UserRole   @default(USER)
+  status          UserStatus @default(ACTIVE)
+  emailVerifiedAt DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  wallet             Wallet?
+  payments           Payment[]
+  authSessions       AuthSession[]
+  identityChallenges IdentityChallenge[]
+  memberships        Membership[]
 }
 
 model Wallet {
@@ -237,4 +268,116 @@ model ProviderCapability {
 
   @@unique([connectionId, capability, accountScopeKey])
   @@index([workspaceId, environment, capability])
+}
+
+model AuthSession {
+  id          String    @id @default(uuid())
+  userId      String
+  refreshHash String    @unique
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  rotatedFrom String?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+}
+
+model IdentityChallenge {
+  id           String           @id @default(uuid())
+  userId       String
+  purpose      ChallengePurpose
+  tokenHash    String           @unique
+  workspaceId  String?
+  expiresAt    DateTime
+  consumedAt   DateTime?
+  attemptCount Int              @default(0)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+}
+
+model Workspace {
+  id          String          @id @default(uuid())
+  name        String
+  slug        String          @unique
+  status      WorkspaceStatus @default(ACTIVE)
+  ownerUserId String
+  timezone    String          @default("Asia/Ho_Chi_Minh")
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  memberships Membership[]
+  settings    WorkspaceSettings[]
+}
+
+model Membership {
+  id          String           @id @default(uuid())
+  workspaceId String
+  userId      String
+  status      MembershipStatus @default(INVITED)
+  roles       WorkspaceRole[]
+  invitedBy   String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([workspaceId, userId])
+  @@index([userId, status])
+}
+
+model WorkspaceSettings {
+  id                   String          @id @default(uuid())
+  workspaceId          String
+  environment          EnvironmentMode @default(SANDBOX)
+  currency             String          @default("VND")
+  orderExpirySeconds   Int             @default(900)
+  approvalLimitVnd     BigInt          @default(50000000)
+  liveCollectionCapVnd BigInt          @default(10000000)
+  liveEnabled          Boolean         @default(false)
+  requireMfa           Boolean         @default(false)
+  policyVersion        Int             @default(1)
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+
+  @@unique([workspaceId, environment])
+}
+
+model IdentityOutbox {
+  id          String    @id @default(uuid())
+  eventId     String    @unique
+  userId      String
+  workspaceId String?
+  eventType   String
+  payloadJson Json
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([publishedAt, createdAt])
+}
+
+model AuditEvent {
+  id               String           @id @default(uuid())
+  workspaceId      String?
+  environment      EnvironmentMode?
+  actorType        String
+  actorId          String?
+  action           String
+  subjectType      String
+  subjectId        String?
+  decision         String
+  reasonCode       String?
+  redactedMetadata Json?
+  occurredAt       DateTime         @default(now())
+
+  @@index([workspaceId, occurredAt])
+  @@index([actorId, occurredAt])
 }

@@ -5,6 +5,7 @@ import { AdminModule } from './admin/admin.module';
 import { AppController } from './app.controller';
 import { AuthModule } from './auth/auth.module';
 import { DatabaseModule } from './database/database.module';
+import { IdentityWorkspaceModule } from './identity-workspace/identity-workspace.module';
 import { PaymentsModule } from './payments/payments.module';
 import { ProviderCapabilitiesModule } from './provider-capabilities/provider-capabilities.module';
 import { SepayModule } from './sepay/sepay.module';
@@ -26,6 +27,7 @@ import { WalletModule } from './wallet/wallet.module';
     ]),
     DatabaseModule,
     AuthModule,
+    IdentityWorkspaceModule,
     WalletModule,
     PaymentsModule,
     TransfersModule,
