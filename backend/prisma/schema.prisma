@@ -45,6 +45,40 @@ enum TransferStatus {
   FAILED
 }
 
+enum EnvironmentMode {
+  LIVE
+  SANDBOX
+}
+
+enum ProviderFamily {
+  BANKING_V2
+  PAYMENT_GATEWAY
+  BANK_HUB
+  EINVOICE
+  OAUTH2
+  SPEAKER
+}
+
+enum ConnectionStatus {
+  PENDING
+  VERIFIED
+  DEGRADED
+  REVOKED
+}
+
+enum CapabilityStatus {
+  UNVERIFIED
+  ENABLED
+  BLOCKED
+}
+
+enum AccountType {
+  PERSONAL
+  HOUSEHOLD_BUSINESS
+  ENTERPRISE
+  UNKNOWN
+}
+
 model User {
   id           String     @id @default(uuid())
   email        String     @unique
@@ -159,4 +193,48 @@ model AdminAuditLog {
 
   @@index([targetUserId, createdAt])
   @@index([adminUserId, createdAt])
+}
+
+model ProviderConnection {
+  id               String           @id @default(uuid())
+  workspaceId      String           @default("default-workspace")
+  environment      EnvironmentMode
+  family           ProviderFamily
+  credentialRef    String
+  vendorMerchantId String?
+  status           ConnectionStatus @default(PENDING)
+  displayLabel     String
+  lastVerifiedAt   DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  capabilities ProviderCapability[]
+
+  @@unique([workspaceId, environment, family, displayLabel])
+  @@index([workspaceId, environment])
+}
+
+model ProviderCapability {
+  id               String           @id @default(uuid())
+  connectionId     String
+  workspaceId      String           @default("default-workspace")
+  environment      EnvironmentMode
+  capability       String
+  accountScopeKey  String           @default("default")
+  bankCode         String?
+  accountType      AccountType      @default(UNKNOWN)
+  accountRef       String?
+  availability     CapabilityStatus @default(UNVERIFIED)
+  evidenceRef      Json?
+  verifiedAt       DateTime?
+  expiresAt        DateTime?
+  reason           String?
+  contractRevision String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  connection ProviderConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@unique([connectionId, capability, accountScopeKey])
+  @@index([workspaceId, environment, capability])
 }

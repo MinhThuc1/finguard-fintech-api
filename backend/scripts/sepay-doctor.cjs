@@ -220,6 +220,26 @@ async function main() {
     }
   }
 
+  const pgReady = Boolean(
+    (process.env.SEPAY_PG_MERCHANT_ID || '').trim() &&
+      (process.env.SEPAY_PG_SECRET_KEY || '').trim(),
+  );
+  const hubReady = Boolean(
+    (process.env.SEPAY_BANKHUB_CLIENT_ID || '').trim() &&
+      (process.env.SEPAY_BANKHUB_CLIENT_SECRET || '').trim(),
+  );
+  const einvoiceReady = Boolean(
+    (process.env.SEPAY_EINVOICE_CLIENT_ID || '').trim() &&
+      (process.env.SEPAY_EINVOICE_CLIENT_SECRET || '').trim(),
+  );
+
+  console.log('\nGate G0 Capability Matrix (Non-Banking Families):');
+  console.log(`  - PAYMENT_GATEWAY : ${pgReady ? 'CONFIGURED (awaiting smoke)' : 'UNVERIFIED (missing SEPAY_PG_*)'}`);
+  console.log(`  - BANK_HUB        : ${hubReady ? 'CONFIGURED (awaiting smoke)' : 'UNVERIFIED (missing SEPAY_BANKHUB_*)'}`);
+  console.log(`  - EINVOICE        : ${einvoiceReady ? 'CONFIGURED (awaiting smoke)' : 'UNVERIFIED (missing SEPAY_EINVOICE_*)'}`);
+  console.log('  - GENERAL_PAYOUT  : BLOCKED (no verified public chi ho sandbox contract)');
+  console.log('  - OAUTH2 / SPEAKER: BLOCKED (requires app/hardware partner approval)');
+
   console.log(`\nSummary: ${errors} error(s), ${warnings} warning(s).`);
   process.exit(errors > 0 ? 1 : 0);
 }

@@ -18,7 +18,7 @@
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "test": "npm run test:smoke && npm run test:unit && npm run test:auth && npm run test:wallet-payments",
     "test:smoke": "npm run build && node test/smoke.cjs",
-    "test:unit": "npm run build && node --test test/wallet-payments.unit.cjs test/admin-test-support.unit.cjs",
+    "test:unit": "npm run build && node --test test/wallet-payments.unit.cjs test/admin-test-support.unit.cjs test/provider-capabilities.unit.cjs",
     "test:auth": "npm run build && node test/auth-flow.cjs",
     "test:wallet-payments": "npm run build && node test/wallet-payments-flow.cjs",
     "sepay:doctor": "node scripts/sepay-doctor.cjs",

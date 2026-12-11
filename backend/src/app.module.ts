@@ -6,6 +6,7 @@ import { AppController } from './app.controller';
 import { AuthModule } from './auth/auth.module';
 import { DatabaseModule } from './database/database.module';
 import { PaymentsModule } from './payments/payments.module';
+import { ProviderCapabilitiesModule } from './provider-capabilities/provider-capabilities.module';
 import { SepayModule } from './sepay/sepay.module';
 import { TestSupportModule } from './test-support/test-support.module';
 import { TransfersModule } from './transfers/transfers.module';
@@ -29,6 +30,7 @@ import { WalletModule } from './wallet/wallet.module';
     PaymentsModule,
     TransfersModule,
     SepayModule,
+    ProviderCapabilitiesModule,
     AdminModule,
     TestSupportModule,
   ],
