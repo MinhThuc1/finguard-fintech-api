@@ -106,6 +106,37 @@ enum ChallengePurpose {
   WORKSPACE_INVITE
 }
 
+enum PaymentRail {
+  DIRECT_QR
+  STATIC_VA
+  ORDER_VA
+  PG_BANK_TRANSFER
+  PG_NAPAS
+  PG_CARD
+}
+
+enum IntentStatus {
+  CREATED
+  PROVISIONING
+  READY
+  AWAITING_CONFIRMATION
+  CONFIRMED
+  EXPIRED
+  CANCEL_PENDING
+  CANCELLED
+  FAILED
+  UNKNOWN
+  REVIEW_REQUIRED
+}
+
+enum WebhookInboxStatus {
+  RECEIVED
+  VERIFIED
+  REJECTED
+  PROCESSED
+  FAILED
+}
+
 model User {
   id              String     @id @default(uuid())
   email           String     @unique
@@ -380,4 +411,52 @@ model AuditEvent {
 
   @@index([workspaceId, occurredAt])
   @@index([actorId, occurredAt])
+}
+
+model GatewayPaymentIntent {
+  id                String          @id @default(uuid())
+  workspaceId       String
+  environment       EnvironmentMode
+  connectionId      String?
+  orderId           String
+  rail              PaymentRail
+  attemptNo         Int             @default(1)
+  requestCode       String
+  invoiceNumber     String
+  providerOrderId   String?
+  status            IntentStatus    @default(CREATED)
+  amountVnd         BigInt
+  currency          String          @default("VND")
+  description       String?
+  expiresAt         DateTime?
+  checkoutTokenHash String?         @unique
+  checkoutExpiresAt DateTime?
+  providerSnapshot  Json?
+  idempotencyKey    String
+  requestedBy       String
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@unique([orderId, attemptNo])
+  @@unique([workspaceId, environment, requestCode])
+  @@unique([workspaceId, environment, invoiceNumber])
+  @@unique([workspaceId, environment, idempotencyKey])
+  @@index([workspaceId, environment, status])
+}
+
+model WebhookInbox {
+  id           String             @id @default(uuid())
+  connectionId String
+  family       ProviderFamily
+  eventKey     String
+  receivedAt   DateTime           @default(now())
+  authResult   String
+  payloadHash  String
+  payloadJson  Json?
+  state        WebhookInboxStatus @default(RECEIVED)
+  attemptCount Int                @default(0)
+  lastError    String?
+
+  @@unique([connectionId, eventKey])
+  @@index([state, receivedAt])
 }
