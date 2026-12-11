@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { IdentityWorkspaceModule } from '../identity-workspace/identity-workspace.module';
+import { ProviderCapabilitiesModule } from '../provider-capabilities/provider-capabilities.module';
 import { GatewayAdapter } from './gateway.adapter';
 import {
   GatewayPublicCheckoutController,
@@ -9,7 +10,7 @@ import {
 import { GatewayService } from './gateway.service';
 
 @Module({
-  imports: [IdentityWorkspaceModule],
+  imports: [IdentityWorkspaceModule, ProviderCapabilitiesModule],
   controllers: [
     GatewayWorkspaceController,
     GatewayPublicCheckoutController,

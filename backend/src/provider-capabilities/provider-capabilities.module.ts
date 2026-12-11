@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
-import { AdminModule } from '../admin/admin.module';
+import { IdentityWorkspaceModule } from '../identity-workspace/identity-workspace.module';
 import { ProviderCapabilitiesController } from './provider-capabilities.controller';
 import { ProviderCapabilitiesService } from './provider-capabilities.service';
 
 @Module({
-  imports: [AdminModule],
+  imports: [IdentityWorkspaceModule],
   controllers: [ProviderCapabilitiesController],
   providers: [ProviderCapabilitiesService],
   exports: [ProviderCapabilitiesService],

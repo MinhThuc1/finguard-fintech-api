@@ -1,10 +1,20 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  AccountStatus,
   AccountType,
+  CapabilityCode,
   CapabilityStatus,
   ConnectionStatus,
   EnvironmentMode,
+  OperationStatus,
   Prisma,
   ProviderFamily,
 } from '@prisma/client';
@@ -12,17 +22,16 @@ import * as crypto from 'crypto';
 import { throwApiError } from '../common/api-error';
 import { PrismaService } from '../database/prisma.service';
 import {
+  CreateProviderConnectionDto,
+  UpdateWorkspaceSettingsDto,
+} from './dto/provider-capabilities.dto';
+import {
   BLOCKED_CAPABILITY_DEFAULTS,
   G0Receipt,
 } from './provider-capabilities.types';
 
-export interface ProbeResultItem {
-  connectionId: string;
-  family: ProviderFamily;
-  capability: string;
-  availability: CapabilityStatus;
-  receipt: G0Receipt;
-}
+const RECEIPT_TTL_MS = 24 * 60 * 60 * 1000;
+const FETCH_TIMEOUT_MS = 8000;
 
 @Injectable()
 export class ProviderCapabilitiesService {
@@ -33,25 +42,43 @@ export class ProviderCapabilitiesService {
     private readonly configService: ConfigService,
   ) {}
 
-  resolveConfiguredEnvironment(requested?: EnvironmentMode): EnvironmentMode {
-    const rawEnv = this.configService
-      .get<string>('SEPAY_ENV', 'sandbox')
-      .trim()
-      .toLowerCase();
-    const configured =
-      rawEnv === 'live' || rawEnv === 'production'
-        ? EnvironmentMode.LIVE
-        : EnvironmentMode.SANDBOX;
+  parseMode(mode: string): EnvironmentMode {
+    const normalized = mode.trim().toLowerCase();
+    if (normalized === 'sandbox') return EnvironmentMode.SANDBOX;
+    if (normalized === 'live') return EnvironmentMode.LIVE;
+    throwApiError(
+      BadRequestException,
+      'INVALID_ENVIRONMENT_MODE',
+      'Route mode must be "sandbox" or "live"',
+    );
+  }
 
-    if (requested && requested !== configured) {
+  private wrap(data: unknown, environment: EnvironmentMode) {
+    return {
+      data,
+      meta: {
+        requestId: crypto.randomUUID(),
+        environment,
+      },
+    };
+  }
+
+  private assertHostMatchesMode(environment: EnvironmentMode, baseUrl: string) {
+    const isSandboxHost = baseUrl.includes('sandbox');
+    if (environment === EnvironmentMode.LIVE && isSandboxHost) {
       throwApiError(
         BadRequestException,
-        'ENVIRONMENT_MISMATCH',
-        `Requested environment ${requested} does not match configured SEPAY_ENV (${configured})`,
+        'ENVIRONMENT_HOST_MISMATCH',
+        'LIVE environment cannot point SEPAY_BASE_URL to a sandbox host',
       );
     }
-
-    return requested ?? configured;
+    if (environment === EnvironmentMode.SANDBOX && !isSandboxHost) {
+      throwApiError(
+        BadRequestException,
+        'ENVIRONMENT_HOST_MISMATCH',
+        'SANDBOX environment cannot point SEPAY_BASE_URL to a production host',
+      );
+    }
   }
 
   private mapAccountType(rawType: unknown): AccountType {
@@ -84,11 +111,61 @@ export class ProviderCapabilitiesService {
       .digest('hex');
   }
 
+  private async safeFetch(url: string, init: RequestInit = {}) {
+    const res = await fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    const text = await res.text();
+    let json: Record<string, unknown> | null = null;
+    try {
+      json = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+    } catch {
+      json = null;
+    }
+    return {
+      ok: res.ok,
+      status: res.status,
+      rateLimited: res.status === 429,
+      retryAfter: res.headers.get('x-sepay-userapi-retry-after'),
+      json,
+    };
+  }
+
+  private async storeEvidence(params: {
+    workspaceId: string;
+    environment: EnvironmentMode;
+    objectKey: string;
+    receipt: G0Receipt;
+    createdBy: string;
+  }) {
+    const sha256 = this.sha256(params.receipt);
+    await this.prisma.evidenceObject.upsert({
+      where: { objectKey: params.objectKey },
+      update: {
+        sha256,
+        payloadJson: params.receipt as unknown as Prisma.InputJsonValue,
+        createdBy: params.createdBy,
+      },
+      create: {
+        workspaceId: params.workspaceId,
+        environment: params.environment,
+        objectKey: params.objectKey,
+        sha256,
+        mediaType: 'application/json',
+        classification: 'REDACTED_G0_RECEIPT',
+        payloadJson: params.receipt as unknown as Prisma.InputJsonValue,
+        createdBy: params.createdBy,
+      },
+    });
+    return params.objectKey;
+  }
+
   private async upsertCapabilityRecord(params: {
     connectionId: string;
     workspaceId: string;
     environment: EnvironmentMode;
-    capability: string;
+    capability: CapabilityCode;
     accountScopeKey: string;
     bankCode: string | null;
     accountType: AccountType;
@@ -97,7 +174,18 @@ export class ProviderCapabilitiesService {
     receipt: G0Receipt;
     reason: string;
     verifiedAt: Date;
+    expiresAt: Date | null;
+    verifiedBy: string;
   }) {
+    const objectKey = `g0/${params.workspaceId}/${params.environment.toLowerCase()}/${params.connectionId}/${params.capability.toLowerCase()}`;
+    const evidenceRef = await this.storeEvidence({
+      workspaceId: params.workspaceId,
+      environment: params.environment,
+      objectKey,
+      receipt: params.receipt,
+      createdBy: params.verifiedBy,
+    });
+
     return this.prisma.providerCapability.upsert({
       where: {
         connectionId_capability_accountScopeKey: {
@@ -111,8 +199,10 @@ export class ProviderCapabilitiesService {
         accountType: params.accountType,
         accountRef: params.accountRef,
         availability: params.availability,
-        evidenceRef: params.receipt as unknown as Prisma.InputJsonValue,
+        evidenceRef,
+        receiptJson: params.receipt as unknown as Prisma.InputJsonValue,
         verifiedAt: params.verifiedAt,
+        expiresAt: params.expiresAt,
         reason: params.reason,
         contractRevision: '2026-12-11',
       },
@@ -126,577 +216,155 @@ export class ProviderCapabilitiesService {
         accountType: params.accountType,
         accountRef: params.accountRef,
         availability: params.availability,
-        evidenceRef: params.receipt as unknown as Prisma.InputJsonValue,
+        evidenceRef,
+        receiptJson: params.receipt as unknown as Prisma.InputJsonValue,
         verifiedAt: params.verifiedAt,
+        expiresAt: params.expiresAt,
         reason: params.reason,
         contractRevision: '2026-12-11',
       },
     });
   }
 
-  async probeAndSyncCapabilities(
-    verifiedBy: string,
-    requestedEnv?: EnvironmentMode,
+  // CFG-01: Get workspace settings for mode
+  async getSettings(workspaceId: string, mode: string) {
+    const environment = this.parseMode(mode);
+    let settings = await this.prisma.workspaceSettings.findUnique({
+      where: {
+        workspaceId_environment: { workspaceId, environment },
+      },
+    });
+
+    if (!settings) {
+      settings = await this.prisma.workspaceSettings.create({
+        data: { workspaceId, environment },
+      });
+    }
+
+    return this.wrap(
+      {
+        settings: {
+          ...settings,
+          approvalLimitVnd: settings.approvalLimitVnd.toString(),
+          liveCollectionCapVnd: settings.liveCollectionCapVnd.toString(),
+        },
+      },
+      environment,
+    );
+  }
+
+  // CFG-02: Update workspace settings with optimistic version & LIVE capability gate (BR-ENV-01)
+  async updateSettings(
+    workspaceId: string,
+    mode: string,
+    actorId: string,
+    dto: UpdateWorkspaceSettingsDto,
   ) {
-    const environment = this.resolveConfiguredEnvironment(requestedEnv);
-    const workspaceId = 'default-workspace';
-    const now = new Date();
-    const verifiedAtIso = now.toISOString();
+    const environment = this.parseMode(mode);
 
-    const baseUrl = this.configService
-      .get<string>('SEPAY_BASE_URL', 'https://userapi-sandbox.sepay.vn/v2')
-      .trim()
-      .replace(/\/$/, '');
+    const existing = await this.prisma.workspaceSettings.findUnique({
+      where: {
+        workspaceId_environment: { workspaceId, environment },
+      },
+    });
 
-    const isSandboxHost = baseUrl.includes('sandbox');
-    if (environment === EnvironmentMode.LIVE && isSandboxHost) {
-      throwApiError(
-        BadRequestException,
-        'ENVIRONMENT_HOST_MISMATCH',
-        'LIVE environment cannot point SEPAY_BASE_URL to a sandbox host',
-      );
+    if (!existing) {
+      throwApiError(NotFoundException, 'RESOURCE_NOT_FOUND', 'Workspace settings not found');
     }
-    if (environment === EnvironmentMode.SANDBOX && !isSandboxHost) {
+
+    if (existing.policyVersion !== dto.expectedVersion) {
       throwApiError(
-        BadRequestException,
-        'ENVIRONMENT_HOST_MISMATCH',
-        'SANDBOX environment cannot point SEPAY_BASE_URL to a production host',
+        ConflictException,
+        'POLICY_VERSION_CONFLICT',
+        `Expected policyVersion ${dto.expectedVersion}, actual is ${existing.policyVersion}`,
       );
     }
 
-    const apiToken = this.configService.get<string>('SEPAY_API_TOKEN', '').trim();
-    const webhookSecret = this.configService
-      .get<string>('SEPAY_WEBHOOK_SECRET', '')
-      .trim();
-    const bankAccountId = (
-      this.configService.get<string>('SEPAY_BANK_ACCOUNT_ID', '') ||
-      this.configService.get<string>('SEPAY_BANK_ACCOUNT_XID', '')
-    ).trim();
-    const paymentMode = this.configService
-      .get<string>('SEPAY_PAYMENT_MODE', 'static_qr')
-      .trim()
-      .toLowerCase();
-    const configuredBankCode =
-      this.configService.get<string>('SEPAY_BANK_CODE', '').trim() || null;
-    const configuredAccountNumber = this.configService
-      .get<string>('SEPAY_ACCOUNT_NUMBER', '')
-      .trim();
-    const terminalId = this.configService
-      .get<string>('SEPAY_TERMINAL_ID', '')
-      .trim();
-    const vaPrefix = this.configService
-      .get<string>('SEPAY_VA_PREFIX', '')
-      .trim();
-
-    // 1. Banking v2 probe
-    let bankingStatus: ConnectionStatus = ConnectionStatus.PENDING;
-    let matchedAccount: Record<string, unknown> | null = null;
-    let bankReadOk = false;
-    let bankReadHash = this.sha256('not-probed');
-    let webhooksCount = 0;
-
-    if (apiToken) {
-      try {
-        const res = await fetch(`${baseUrl}/bank-accounts`, {
-          headers: {
-            Accept: 'application/json',
-            Authorization: `Bearer ${apiToken}`,
-          },
-        });
-        const bodyText = await res.text();
-        if (res.ok) {
-          bankReadOk = true;
-          bankingStatus = ConnectionStatus.VERIFIED;
-          const parsed = bodyText ? (JSON.parse(bodyText) as Record<string, unknown>) : {};
-          const list = Array.isArray(parsed.data)
-            ? (parsed.data as Array<Record<string, unknown>>)
-            : Array.isArray(parsed)
-              ? (parsed as Array<Record<string, unknown>>)
-              : [];
-          bankReadHash = this.sha256({
-            status: res.status,
-            count: list.length,
-            keys: list[0] ? Object.keys(list[0]).sort() : [],
-          });
-          matchedAccount =
-            list.find((a) => a.id === bankAccountId) ?? list[0] ?? null;
-        } else {
-          bankingStatus = ConnectionStatus.DEGRADED;
-          bankReadHash = this.sha256({ status: res.status });
-        }
-      } catch (err) {
-        bankingStatus = ConnectionStatus.DEGRADED;
-        this.logger.warn(
-          `G0 Banking v2 probe failed: ${err instanceof Error ? err.message : String(err)}`,
+    if (dto.liveEnabled === true) {
+      if (environment !== EnvironmentMode.LIVE) {
+        throwApiError(
+          BadRequestException,
+          'LIVE_ENABLE_SANDBOX_FORBIDDEN',
+          'Cannot set liveEnabled=true on SANDBOX settings',
         );
       }
 
-      if (bankReadOk) {
-        try {
-          const whRes = await fetch(`${baseUrl}/webhooks`, {
-            headers: {
-              Accept: 'application/json',
-              Authorization: `Bearer ${apiToken}`,
-            },
-          });
-          if (whRes.ok) {
-            const whJson = (await whRes.json()) as Record<string, unknown>;
-            const whList = Array.isArray(whJson.data)
-              ? whJson.data
-              : Array.isArray(whJson)
-                ? whJson
-                : [];
-            webhooksCount = whList.length;
-          }
-        } catch {
-          // non-fatal for G0 read probe
-        }
-      }
-    }
-
-    const bankingConn = await this.prisma.providerConnection.upsert({
-      where: {
-        workspaceId_environment_family_displayLabel: {
-          workspaceId,
-          environment,
-          family: ProviderFamily.BANKING_V2,
-          displayLabel: 'sepay-banking-v2',
-        },
-      },
-      update: {
-        credentialRef: apiToken ? 'ENV:SEPAY_API_TOKEN' : 'UNCONFIGURED',
-        vendorMerchantId: bankAccountId || null,
-        status: bankingStatus,
-        lastVerifiedAt: bankReadOk ? now : null,
-      },
-      create: {
-        workspaceId,
-        environment,
-        family: ProviderFamily.BANKING_V2,
-        credentialRef: apiToken ? 'ENV:SEPAY_API_TOKEN' : 'UNCONFIGURED',
-        vendorMerchantId: bankAccountId || null,
-        status: bankingStatus,
-        displayLabel: 'sepay-banking-v2',
-        lastVerifiedAt: bankReadOk ? now : null,
-      },
-    });
-
-    const detectedBankCode =
-      (matchedAccount?.bank_short_name as string | undefined) ||
-      (matchedAccount?.bank_code as string | undefined) ||
-      configuredBankCode;
-    const detectedAccountType = this.mapAccountType(matchedAccount?.account_type);
-    const detectedAccountRef =
-      this.maskAccountNumber(matchedAccount?.account_number) ??
-      this.maskAccountNumber(configuredAccountNumber);
-
-    const results: ProbeResultItem[] = [];
-
-    const recordBankingCap = async (
-      capability: string,
-      availability: CapabilityStatus,
-      operation: string,
-      source: string,
-      reason: string,
-      hash = bankReadHash,
-    ) => {
-      const receipt: G0Receipt = {
-        family: ProviderFamily.BANKING_V2,
-        capability,
-        environment,
-        accountType: detectedAccountType,
-        bankCode: detectedBankCode ?? null,
-        accountRef: detectedAccountRef,
-        credentialScope: apiToken ? 'ENV:SEPAY_API_TOKEN' : 'UNCONFIGURED',
-        source,
-        operation,
-        actualReceiptRef: `g0:${environment.toLowerCase()}:banking_v2:${capability.toLowerCase()}`,
-        actualResponseContractHash: hash,
-        webhookAuthContract: webhookSecret ? 'HMAC-SHA256 / Apikey' : null,
-        verifiedAt: verifiedAtIso,
-        verifiedBy,
-        limits: null,
-        status: availability,
-        reason,
-      };
-      await this.upsertCapabilityRecord({
-        connectionId: bankingConn.id,
-        workspaceId,
-        environment,
-        capability,
-        accountScopeKey: bankAccountId || 'default',
-        bankCode: detectedBankCode ?? null,
-        accountType: detectedAccountType,
-        accountRef: detectedAccountRef,
-        availability,
-        receipt,
-        reason,
-        verifiedAt: now,
-      });
-      results.push({
-        connectionId: bankingConn.id,
-        family: ProviderFamily.BANKING_V2,
-        capability,
-        availability,
-        receipt,
-      });
-    };
-
-    await recordBankingCap(
-      'BANK_ACCOUNT_READ',
-      bankReadOk ? CapabilityStatus.ENABLED : CapabilityStatus.UNVERIFIED,
-      'GET /v2/bank-accounts',
-      'https://developer.sepay.vn/en/sepay-api/v2/gioi-thieu',
-      bankReadOk
-        ? 'Verified read access via GET /v2/bank-accounts'
-        : 'Pending valid SEPAY_API_TOKEN probe',
-    );
-
-    await recordBankingCap(
-      'BANK_TRANSACTION_READ',
-      bankReadOk ? CapabilityStatus.ENABLED : CapabilityStatus.UNVERIFIED,
-      'GET /v2/transactions',
-      'https://developer.sepay.vn/en/sepay-api/v2/giao-dich/danh-sach',
-      bankReadOk
-        ? 'Banking v2 token verified; transaction read eligible'
-        : 'Pending valid SEPAY_API_TOKEN probe',
-    );
-
-    const webhookEnabled = Boolean(webhookSecret) && (bankReadOk ? webhooksCount > 0 : true);
-    await recordBankingCap(
-      'BANK_WEBHOOK',
-      webhookSecret
-        ? webhookEnabled
-          ? CapabilityStatus.ENABLED
-          : CapabilityStatus.UNVERIFIED
-        : CapabilityStatus.UNVERIFIED,
-      'POST /webhooks/sepay',
-      'https://developer.sepay.vn/en/sepay-webhooks/tich-hop-webhook',
-      webhookSecret
-        ? `Webhook secret configured; ${webhooksCount} active webhook(s) observed`
-        : 'SEPAY_WEBHOOK_SECRET not configured',
-    );
-
-    const directQrEnabled = Boolean(detectedBankCode && detectedAccountRef);
-    await recordBankingCap(
-      'DIRECT_QR',
-      directQrEnabled ? CapabilityStatus.ENABLED : CapabilityStatus.UNVERIFIED,
-      'QR_UTILITY',
-      'https://developer.sepay.vn/en/tien-ich-khac/tao-qr-code',
-      directQrEnabled
-        ? 'Bank code and receiving account configured for VietQR generation'
-        : 'Missing bank code or receiving account number',
-    );
-
-    const upperBank = (detectedBankCode ?? '').toUpperCase();
-    const orderVaConfigReady =
-      paymentMode === 'order_va' &&
-      bankReadOk &&
-      Boolean(bankAccountId) &&
-      (!upperBank.includes('VCB') || Boolean(terminalId)) &&
-      (!upperBank.includes('STB') || Boolean(vaPrefix));
-
-    await recordBankingCap(
-      'ORDER_VA',
-      orderVaConfigReady ? CapabilityStatus.ENABLED : CapabilityStatus.UNVERIFIED,
-      'POST /v2/va',
-      'https://developer.sepay.vn/vi/sepay-api/v2/don-hang/tao-don-hang',
-      orderVaConfigReady
-        ? `Order VA prerequisites verified for ${detectedBankCode ?? 'bank'}`
-        : 'Order VA not enabled (requires SEPAY_PAYMENT_MODE=order_va, bank support, and terminal/prefix)',
-    );
-
-    const refundStatus =
-      environment === EnvironmentMode.LIVE &&
-      !(upperBank.includes('VIETIN') && detectedAccountType === AccountType.ENTERPRISE)
-        ? CapabilityStatus.BLOCKED
-        : CapabilityStatus.UNVERIFIED;
-    await recordBankingCap(
-      'BANK_REFUND',
-      refundStatus,
-      'POST /v2/refunds',
-      'https://developer.sepay.vn/en/sepay-api/v2/hoan-tien',
-      refundStatus === CapabilityStatus.BLOCKED
-        ? 'Blocked in LIVE: only documented for enabled VietinBank enterprise accounts'
-        : 'Unverified in SANDBOX: requires normal S10 refund smoke receipt',
-    );
-
-    // 2. Payment Gateway, Bank Hub, eInvoice connection stubs (honest UNVERIFIED until credentials configured)
-    const familyConfigs: Array<{
-      family: ProviderFamily;
-      displayLabel: string;
-      credRef: string;
-      configured: boolean;
-      capabilities: Array<{ code: string; source: string; op: string }>;
-    }> = [
-      {
-        family: ProviderFamily.PAYMENT_GATEWAY,
-        displayLabel: 'sepay-payment-gateway',
-        credRef: 'ENV:SEPAY_PG_MERCHANT_ID',
-        configured: Boolean(
-          this.configService.get<string>('SEPAY_PG_MERCHANT_ID', '').trim() &&
-            this.configService.get<string>('SEPAY_PG_SECRET_KEY', '').trim(),
-        ),
-        capabilities: [
-          {
-            code: 'PG_BANK_TRANSFER',
-            source: 'https://developer.sepay.vn/en/cong-thanh-toan/gioi-thieu',
-            op: 'POST /v1/checkout/init',
-          },
-          {
-            code: 'PG_NAPAS',
-            source: 'https://developer.sepay.vn/en/cong-thanh-toan/gioi-thieu',
-            op: 'POST /v1/checkout/init',
-          },
-          {
-            code: 'PG_CARD',
-            source: 'https://developer.sepay.vn/en/cong-thanh-toan/gioi-thieu',
-            op: 'POST /v1/checkout/init',
-          },
-        ],
-      },
-      {
-        family: ProviderFamily.BANK_HUB,
-        displayLabel: 'sepay-bank-hub',
-        credRef: 'ENV:SEPAY_BANKHUB_CLIENT_ID',
-        configured: Boolean(
-          this.configService.get<string>('SEPAY_BANKHUB_CLIENT_ID', '').trim() &&
-            this.configService.get<string>('SEPAY_BANKHUB_CLIENT_SECRET', '').trim(),
-        ),
-        capabilities: [
-          {
-            code: 'HUB_LINK',
-            source: 'https://developer.sepay.vn/en/bankhub/api/link-token/tao-link-token',
-            op: 'POST /v1/link-tokens',
-          },
-          {
-            code: 'HUB_TRANSACTION_READ',
-            source: 'https://developer.sepay.vn/en/bankhub/api/tong-quan-api',
-            op: 'GET /v1/transactions',
-          },
-          {
-            code: 'HUB_SANDBOX_SIMULATE',
-            source: 'https://developer.sepay.vn/en/bankhub/api/api-giao-dich/gia-lap-giao-dich',
-            op: 'POST /v1/transaction/create',
-          },
-        ],
-      },
-      {
-        family: ProviderFamily.EINVOICE,
-        displayLabel: 'sepay-einvoice',
-        credRef: 'ENV:SEPAY_EINVOICE_CLIENT_ID',
-        configured: Boolean(
-          this.configService.get<string>('SEPAY_EINVOICE_CLIENT_ID', '').trim() &&
-            this.configService.get<string>('SEPAY_EINVOICE_CLIENT_SECRET', '').trim(),
-        ),
-        capabilities: [
-          {
-            code: 'INVOICE_DISCOVERY',
-            source: 'https://developer.sepay.vn/en/einvoice-api/v1/tong-quan',
-            op: 'GET /v1/accounts',
-          },
-          {
-            code: 'INVOICE_ISSUE',
-            source: 'https://developer.sepay.vn/en/einvoice-api/v1/bat-dau-nhanh',
-            op: 'POST /v1/invoices',
-          },
-        ],
-      },
-    ];
-
-    for (const fam of familyConfigs) {
-      const conn = await this.prisma.providerConnection.upsert({
+      const now = new Date();
+      const validLiveReceipt = await this.prisma.providerCapability.findFirst({
         where: {
-          workspaceId_environment_family_displayLabel: {
-            workspaceId,
-            environment,
-            family: fam.family,
-            displayLabel: fam.displayLabel,
-          },
-        },
-        update: {
-          credentialRef: fam.configured ? fam.credRef : 'UNCONFIGURED',
-          status: fam.configured ? ConnectionStatus.PENDING : ConnectionStatus.PENDING,
-        },
-        create: {
           workspaceId,
-          environment,
-          family: fam.family,
-          credentialRef: fam.configured ? fam.credRef : 'UNCONFIGURED',
-          status: ConnectionStatus.PENDING,
-          displayLabel: fam.displayLabel,
+          environment: EnvironmentMode.LIVE,
+          availability: CapabilityStatus.ENABLED,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
         },
+        select: { id: true },
       });
 
-      for (const cap of fam.capabilities) {
-        const blockedInLive =
-          cap.code === 'HUB_SANDBOX_SIMULATE' && environment === EnvironmentMode.LIVE;
-        const status = blockedInLive
-          ? CapabilityStatus.BLOCKED
-          : CapabilityStatus.UNVERIFIED;
-        const reason = blockedInLive
-          ? 'Blocked in LIVE: Bank Hub simulator is sandbox-only'
-          : fam.configured
-            ? 'Credentials present; awaiting dedicated smoke receipt'
-            : `Unconfigured: ${fam.credRef} not set`;
-
-        const receipt: G0Receipt = {
-          family: fam.family,
-          capability: cap.code,
-          environment,
-          accountType: AccountType.UNKNOWN,
-          bankCode: null,
-          accountRef: null,
-          credentialScope: fam.configured ? fam.credRef : 'UNCONFIGURED',
-          source: cap.source,
-          operation: cap.op,
-          actualReceiptRef: `g0:${environment.toLowerCase()}:${fam.family.toLowerCase()}:${cap.code.toLowerCase()}`,
-          actualResponseContractHash: this.sha256(`${fam.family}:${cap.code}:pending`),
-          webhookAuthContract: null,
-          verifiedAt: verifiedAtIso,
-          verifiedBy,
-          limits: null,
-          status,
-          reason,
-        };
-
-        await this.upsertCapabilityRecord({
-          connectionId: conn.id,
-          workspaceId,
-          environment,
-          capability: cap.code,
-          accountScopeKey: 'default',
-          bankCode: null,
-          accountType: AccountType.UNKNOWN,
-          accountRef: null,
-          availability: status,
-          receipt,
-          reason,
-          verifiedAt: now,
-        });
-
-        results.push({
-          connectionId: conn.id,
-          family: fam.family,
-          capability: cap.code,
-          availability: status,
-          receipt,
-        });
+      if (!validLiveReceipt) {
+        throwApiError(
+          ForbiddenException,
+          'LIVE_CAPABILITY_RECEIPT_REQUIRED',
+          'Cannot enable LIVE mode without a valid, non-expired LIVE capability receipt',
+        );
       }
     }
 
-    // 3. Always-blocked capabilities per 00-master_reference & 06-enum-domains
-    for (const blocked of BLOCKED_CAPABILITY_DEFAULTS) {
-      const conn =
-        blocked.family === ProviderFamily.BANKING_V2
-          ? bankingConn
-          : await this.prisma.providerConnection.upsert({
-              where: {
-                workspaceId_environment_family_displayLabel: {
-                  workspaceId,
-                  environment,
-                  family: blocked.family,
-                  displayLabel: `sepay-${blocked.family.toLowerCase()}`,
-                },
-              },
-              update: { status: ConnectionStatus.PENDING },
-              create: {
-                workspaceId,
-                environment,
-                family: blocked.family,
-                credentialRef: 'BLOCKED',
-                status: ConnectionStatus.PENDING,
-                displayLabel: `sepay-${blocked.family.toLowerCase()}`,
-              },
-            });
-
-      const receipt: G0Receipt = {
-        family: blocked.family,
-        capability: blocked.capability,
-        environment,
-        accountType: AccountType.UNKNOWN,
-        bankCode: null,
-        accountRef: null,
-        credentialScope: 'NONE',
-        source: blocked.source,
-        operation: 'N/A',
-        actualReceiptRef: `g0:${environment.toLowerCase()}:blocked:${blocked.capability.toLowerCase()}`,
-        actualResponseContractHash: this.sha256(blocked.reason),
-        webhookAuthContract: null,
-        verifiedAt: verifiedAtIso,
-        verifiedBy,
-        limits: null,
-        status: CapabilityStatus.BLOCKED,
-        reason: blocked.reason,
-      };
-
-      await this.upsertCapabilityRecord({
-        connectionId: conn.id,
-        workspaceId,
-        environment,
-        capability: blocked.capability,
-        accountScopeKey: 'default',
-        bankCode: null,
-        accountType: AccountType.UNKNOWN,
-        accountRef: null,
-        availability: CapabilityStatus.BLOCKED,
-        receipt,
-        reason: blocked.reason,
-        verifiedAt: now,
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.workspaceSettings.update({
+        where: { id: existing.id },
+        data: {
+          orderExpirySeconds: dto.orderExpirySeconds ?? existing.orderExpirySeconds,
+          approvalLimitVnd: dto.approvalLimitVnd
+            ? BigInt(dto.approvalLimitVnd)
+            : existing.approvalLimitVnd,
+          liveCollectionCapVnd: dto.liveCollectionCapVnd
+            ? BigInt(dto.liveCollectionCapVnd)
+            : existing.liveCollectionCapVnd,
+          liveEnabled: dto.liveEnabled ?? existing.liveEnabled,
+          requireMfa: dto.requireMfa ?? existing.requireMfa,
+          policyVersion: { increment: 1 },
+        },
       });
 
-      results.push({
-        connectionId: conn.id,
-        family: blocked.family,
-        capability: blocked.capability,
-        availability: CapabilityStatus.BLOCKED,
-        receipt,
-      });
-    }
-
-    return {
-      environment,
-      verifiedAt: verifiedAtIso,
-      summary: {
-        enabled: results.filter((r) => r.availability === CapabilityStatus.ENABLED).length,
-        unverified: results.filter((r) => r.availability === CapabilityStatus.UNVERIFIED).length,
-        blocked: results.filter((r) => r.availability === CapabilityStatus.BLOCKED).length,
-      },
-      capabilities: results,
-    };
-  }
-
-  async listCapabilities(environment?: EnvironmentMode) {
-    const where: Prisma.ProviderCapabilityWhereInput = {};
-    if (environment) {
-      where.environment = environment;
-    }
-    const items = await this.prisma.providerCapability.findMany({
-      where,
-      orderBy: [{ environment: 'asc' }, { capability: 'asc' }],
-      include: {
-        connection: {
-          select: {
-            id: true,
-            family: true,
-            displayLabel: true,
-            status: true,
-            credentialRef: true,
+      await tx.auditEvent.create({
+        data: {
+          workspaceId,
+          environment,
+          actorType: 'USER',
+          actorId,
+          action: 'WORKSPACE_SETTINGS_UPDATED',
+          subjectType: 'WORKSPACE_SETTINGS',
+          subjectId: saved.id,
+          decision: 'ALLOWED',
+          redactedMetadata: {
+            previousPolicyVersion: existing.policyVersion,
+            newPolicyVersion: saved.policyVersion,
+            liveEnabled: saved.liveEnabled,
           },
         },
-      },
+      });
+
+      return saved;
     });
-    return { items };
+
+    return this.wrap(
+      {
+        settings: {
+          ...updated,
+          approvalLimitVnd: updated.approvalLimitVnd.toString(),
+          liveCollectionCapVnd: updated.liveCollectionCapVnd.toString(),
+        },
+      },
+      environment,
+    );
   }
 
-  async listConnections(environment?: EnvironmentMode) {
-    const where: Prisma.ProviderConnectionWhereInput = {};
-    if (environment) {
-      where.environment = environment;
-    }
+  // CFG-03: List redacted provider connections
+  async listConnections(workspaceId: string, mode: string) {
+    const environment = this.parseMode(mode);
     const items = await this.prisma.providerConnection.findMany({
-      where,
-      orderBy: [{ environment: 'asc' }, { family: 'asc' }],
+      where: { workspaceId, environment },
+      orderBy: [{ family: 'asc' }, { createdAt: 'asc' }],
       select: {
         id: true,
         workspaceId: true,
@@ -711,20 +379,1098 @@ export class ProviderCapabilitiesService {
         updatedAt: true,
       },
     });
-    return { items };
+    return this.wrap({ items }, environment);
   }
 
+  // CFG-04: Create provider connection (vault reference only) + track operation
+  async createConnection(
+    workspaceId: string,
+    mode: string,
+    actorId: string,
+    dto: CreateProviderConnectionDto,
+  ) {
+    const environment = this.parseMode(mode);
+    if (!dto.credentialRef.startsWith('ENV:') && !dto.credentialRef.startsWith('VAULT:')) {
+      throwApiError(
+        BadRequestException,
+        'INVALID_CREDENTIAL_REF',
+        'credentialRef must be an opaque ENV: or VAULT: reference, never a raw secret',
+      );
+    }
+
+    const existing = await this.prisma.providerConnection.findUnique({
+      where: {
+        workspaceId_environment_family_displayLabel: {
+          workspaceId,
+          environment,
+          family: dto.family,
+          displayLabel: dto.displayLabel.trim(),
+        },
+      },
+    });
+
+    if (existing) {
+      throwApiError(
+        ConflictException,
+        'CONNECTION_ALREADY_EXISTS',
+        'A connection with this family and displayLabel already exists in this scope',
+      );
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const connection = await tx.providerConnection.create({
+        data: {
+          workspaceId,
+          environment,
+          family: dto.family,
+          displayLabel: dto.displayLabel.trim(),
+          credentialRef: dto.credentialRef.trim(),
+          vendorMerchantId: dto.vendorMerchantId?.trim() || null,
+          status: ConnectionStatus.PENDING,
+        },
+      });
+
+      const operation = await tx.providerOperation.create({
+        data: {
+          connectionId: connection.id,
+          workspaceId,
+          environment,
+          operationCode: 'CFG_04_CREATE_CONNECTION',
+          subjectType: 'PROVIDER_CONNECTION',
+          subjectId: connection.id,
+          operationKey: `cfg04:${connection.id}`,
+          requestHash: this.sha256({
+            family: dto.family,
+            displayLabel: dto.displayLabel,
+            credentialRef: dto.credentialRef,
+          }),
+          status: OperationStatus.SUCCEEDED,
+        },
+      });
+
+      await tx.auditEvent.create({
+        data: {
+          workspaceId,
+          environment,
+          actorType: 'USER',
+          actorId,
+          action: 'PROVIDER_CONNECTION_CREATED',
+          subjectType: 'PROVIDER_CONNECTION',
+          subjectId: connection.id,
+          decision: 'ALLOWED',
+        },
+      });
+
+      return { connection, operation };
+    });
+
+    return this.wrap(
+      {
+        connection: result.connection,
+        operationId: result.operation.id,
+      },
+      environment,
+    );
+  }
+
+  // CFG-05: Read-only probe for a specific connection
+  async verifyConnection(
+    workspaceId: string,
+    mode: string,
+    connectionId: string,
+    verifiedBy: string,
+  ) {
+    const environment = this.parseMode(mode);
+    const connection = await this.prisma.providerConnection.findFirst({
+      where: { id: connectionId, workspaceId, environment },
+    });
+
+    if (!connection) {
+      throwApiError(NotFoundException, 'RESOURCE_NOT_FOUND', 'Provider connection not found');
+    }
+    if (connection.status === ConnectionStatus.REVOKED) {
+      throwApiError(
+        ConflictException,
+        'CONNECTION_REVOKED',
+        'Revoked connections cannot be verified',
+      );
+    }
+
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + RECEIPT_TTL_MS);
+
+    const operation = await this.prisma.providerOperation.create({
+      data: {
+        connectionId: connection.id,
+        workspaceId,
+        environment,
+        operationCode: 'CFG_05_VERIFY_CONNECTION',
+        subjectType: 'PROVIDER_CONNECTION',
+        subjectId: connection.id,
+        operationKey: `cfg05:${connection.id}:${now.getTime()}`,
+        requestHash: this.sha256({ connectionId: connection.id, environment }),
+        status: OperationStatus.EXECUTING,
+      },
+    });
+
+    let capabilities: Array<{ capability: CapabilityCode; availability: CapabilityStatus; reason: string }> = [];
+
+    if (connection.family === ProviderFamily.BANKING_V2) {
+      capabilities = await this.probeBankingV2Connection(
+        connection,
+        verifiedBy,
+        now,
+        expiresAt,
+      );
+    } else if (connection.family === ProviderFamily.PAYMENT_GATEWAY) {
+      capabilities = await this.probePaymentGatewayConnection(
+        connection,
+        verifiedBy,
+        now,
+        expiresAt,
+      );
+    } else if (connection.family === ProviderFamily.BANK_HUB) {
+      capabilities = await this.probeBankHubConnection(
+        connection,
+        verifiedBy,
+        now,
+        expiresAt,
+      );
+    } else if (connection.family === ProviderFamily.EINVOICE) {
+      capabilities = await this.probeEinvoiceConnection(
+        connection,
+        verifiedBy,
+        now,
+        expiresAt,
+      );
+    } else {
+      capabilities = await this.recordBlockedFamily(
+        connection,
+        verifiedBy,
+        now,
+      );
+    }
+
+    await this.prisma.providerOperation.update({
+      where: { id: operation.id },
+      data: {
+        status: OperationStatus.SUCCEEDED,
+        lastHttpStatus: 200,
+      },
+    });
+
+    return this.wrap(
+      {
+        connectionId: connection.id,
+        operationId: operation.id,
+        capabilities,
+      },
+      environment,
+    );
+  }
+
+  private async probeBankingV2Connection(
+    connection: {
+      id: string;
+      workspaceId: string;
+      environment: EnvironmentMode;
+      vendorMerchantId: string | null;
+      credentialRef: string;
+    },
+    verifiedBy: string,
+    now: Date,
+    expiresAt: Date,
+  ) {
+    const baseUrl = this.configService
+      .get<string>('SEPAY_BASE_URL', 'https://userapi-sandbox.sepay.vn/v2')
+      .trim()
+      .replace(/\/$/, '');
+    this.assertHostMatchesMode(connection.environment, baseUrl);
+
+    const apiToken = this.configService.get<string>('SEPAY_API_TOKEN', '').trim();
+    const webhookSecret = this.configService.get<string>('SEPAY_WEBHOOK_SECRET', '').trim();
+    const configuredBankAccountId = (
+      connection.vendorMerchantId ||
+      this.configService.get<string>('SEPAY_BANK_ACCOUNT_ID', '') ||
+      this.configService.get<string>('SEPAY_BANK_ACCOUNT_XID', '')
+    ).trim();
+
+    let bankReadOk = false;
+    let txReadOk = false;
+    let activeWebhookMatched = false;
+    let rateLimited = false;
+    let accounts: Array<Record<string, unknown>> = [];
+    let matchedAccount: Record<string, unknown> | null = null;
+    let bankReadHash = this.sha256('not-probed');
+
+    if (apiToken) {
+      try {
+        const accRes = await this.safeFetch(`${baseUrl}/bank-accounts`, {
+          headers: { Accept: 'application/json', Authorization: `Bearer ${apiToken}` },
+        });
+        if (accRes.rateLimited) {
+          rateLimited = true;
+        } else if (accRes.ok) {
+          bankReadOk = true;
+          const list = Array.isArray(accRes.json?.data)
+            ? (accRes.json?.data as Array<Record<string, unknown>>)
+            : Array.isArray(accRes.json)
+              ? (accRes.json as unknown as Array<Record<string, unknown>>)
+              : [];
+          accounts = list;
+          bankReadHash = this.sha256({
+            status: accRes.status,
+            count: list.length,
+            keys: list[0] ? Object.keys(list[0]).sort() : [],
+          });
+          matchedAccount = configuredBankAccountId
+            ? list.find((a) => a.id === configuredBankAccountId) ?? null
+            : list[0] ?? null;
+
+          // Sync masked ProviderAccount rows (BANK-01/02/03)
+          for (const acc of accounts) {
+            const vendorAccountId = String(acc.id ?? '');
+            if (!vendorAccountId) continue;
+            const bankCode = String(acc.bank_short_name ?? acc.bank_code ?? 'UNKNOWN');
+            const maskedNumber = this.maskAccountNumber(acc.account_number) ?? '****';
+            const accountType = this.mapAccountType(acc.account_type);
+            await this.prisma.providerAccount.upsert({
+              where: {
+                connectionId_vendorAccountId: {
+                  connectionId: connection.id,
+                  vendorAccountId,
+                },
+              },
+              update: {
+                bankCode,
+                accountType,
+                maskedNumber,
+                holderNameMasked: typeof acc.account_holder_name === 'string'
+                  ? acc.account_holder_name
+                  : null,
+                status: AccountStatus.ACTIVE,
+                lastSyncedAt: now,
+              },
+              create: {
+                connectionId: connection.id,
+                workspaceId: connection.workspaceId,
+                environment: connection.environment,
+                vendorAccountId,
+                bankCode,
+                accountType,
+                maskedNumber,
+                holderNameMasked: typeof acc.account_holder_name === 'string'
+                  ? acc.account_holder_name
+                  : null,
+                status: AccountStatus.ACTIVE,
+                lastSyncedAt: now,
+              },
+            });
+          }
+        }
+      } catch (err) {
+        this.logger.warn(
+          `Banking v2 /bank-accounts probe failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+
+      if (bankReadOk) {
+        try {
+          const txRes = await this.safeFetch(`${baseUrl}/transactions?limit=1`, {
+            headers: { Accept: 'application/json', Authorization: `Bearer ${apiToken}` },
+          });
+          if (txRes.rateLimited) rateLimited = true;
+          else txReadOk = txRes.ok;
+        } catch {
+          txReadOk = false;
+        }
+
+        try {
+          const whRes = await this.safeFetch(`${baseUrl}/webhooks`, {
+            headers: { Accept: 'application/json', Authorization: `Bearer ${apiToken}` },
+          });
+          if (whRes.rateLimited) {
+            rateLimited = true;
+          } else if (whRes.ok) {
+            const whList = Array.isArray(whRes.json?.data)
+              ? (whRes.json?.data as Array<Record<string, unknown>>)
+              : Array.isArray(whRes.json)
+                ? (whRes.json as unknown as Array<Record<string, unknown>>)
+                : [];
+            activeWebhookMatched = whList.some((w) => w.active === true);
+          }
+        } catch {
+          activeWebhookMatched = false;
+        }
+      }
+    }
+
+    await this.prisma.providerConnection.update({
+      where: { id: connection.id },
+      data: {
+        status: rateLimited
+          ? ConnectionStatus.DEGRADED
+          : bankReadOk
+            ? ConnectionStatus.VERIFIED
+            : apiToken
+              ? ConnectionStatus.DEGRADED
+              : ConnectionStatus.PENDING,
+        lastVerifiedAt: bankReadOk ? now : null,
+      },
+    });
+
+    const detectedBankCode =
+      (matchedAccount?.bank_short_name as string | undefined) ||
+      (matchedAccount?.bank_code as string | undefined) ||
+      this.configService.get<string>('SEPAY_BANK_CODE', '').trim() ||
+      null;
+    const detectedAccountType = this.mapAccountType(matchedAccount?.account_type);
+    const detectedAccountRef = this.maskAccountNumber(matchedAccount?.account_number);
+    const scopeKey = configuredBankAccountId || 'default';
+    const upperBank = (detectedBankCode ?? '').toUpperCase();
+
+    const out: Array<{ capability: CapabilityCode; availability: CapabilityStatus; reason: string }> = [];
+
+    const saveCap = async (
+      capability: CapabilityCode,
+      availability: CapabilityStatus,
+      operation: string,
+      source: string,
+      reason: string,
+    ) => {
+      const receipt: G0Receipt = {
+        family: ProviderFamily.BANKING_V2,
+        capability,
+        environment: connection.environment,
+        accountType: detectedAccountType,
+        bankCode: detectedBankCode,
+        accountRef: detectedAccountRef,
+        credentialScope: connection.credentialRef,
+        source,
+        operation,
+        actualReceiptRef: `g0:${connection.environment.toLowerCase()}:banking_v2:${capability.toLowerCase()}`,
+        actualResponseContractHash: bankReadHash,
+        webhookAuthContract: webhookSecret ? 'HMAC-SHA256 / Apikey' : null,
+        verifiedAt: now.toISOString(),
+        expiresAt: availability === CapabilityStatus.ENABLED ? expiresAt.toISOString() : null,
+        verifiedBy,
+        limits: null,
+        status: availability,
+        reason,
+      };
+      await this.upsertCapabilityRecord({
+        connectionId: connection.id,
+        workspaceId: connection.workspaceId,
+        environment: connection.environment,
+        capability,
+        accountScopeKey: scopeKey,
+        bankCode: detectedBankCode,
+        accountType: detectedAccountType,
+        accountRef: detectedAccountRef,
+        availability,
+        receipt,
+        reason,
+        verifiedAt: now,
+        expiresAt: availability === CapabilityStatus.ENABLED ? expiresAt : null,
+        verifiedBy,
+      });
+      out.push({ capability, availability, reason });
+    };
+
+    await saveCap(
+      CapabilityCode.BANK_ACCOUNT_READ,
+      bankReadOk ? CapabilityStatus.ENABLED : CapabilityStatus.UNVERIFIED,
+      'GET /v2/bank-accounts',
+      'https://developer.sepay.vn/en/sepay-api/v2/gioi-thieu',
+      bankReadOk
+        ? `Verified read access (${accounts.length} account(s))`
+        : rateLimited
+          ? 'Rate limited (429) during probe'
+          : 'Requires valid SEPAY_API_TOKEN',
+    );
+
+    await saveCap(
+      CapabilityCode.BANK_TRANSACTION_READ,
+      txReadOk ? CapabilityStatus.ENABLED : CapabilityStatus.UNVERIFIED,
+      'GET /v2/transactions?limit=1',
+      'https://developer.sepay.vn/en/sepay-api/v2/giao-dich/danh-sach',
+      txReadOk
+        ? 'Verified transaction-read scope via GET /transactions?limit=1'
+        : 'Transaction-read probe did not succeed',
+    );
+
+    const webhookEnabled = bankReadOk && Boolean(webhookSecret) && activeWebhookMatched;
+    await saveCap(
+      CapabilityCode.BANK_WEBHOOK,
+      webhookEnabled ? CapabilityStatus.ENABLED : CapabilityStatus.UNVERIFIED,
+      'POST /webhooks/banking/{binding}',
+      'https://developer.sepay.vn/en/sepay-webhooks/tich-hop-webhook',
+      webhookEnabled
+        ? 'Verified active webhook on SePay with local SEPAY_WEBHOOK_SECRET'
+        : 'Requires successful API probe, SEPAY_WEBHOOK_SECRET, and at least one active webhook on SePay',
+    );
+
+    const directQrEnabled = bankReadOk && Boolean(detectedBankCode && detectedAccountRef);
+    await saveCap(
+      CapabilityCode.DIRECT_QR,
+      directQrEnabled ? CapabilityStatus.ENABLED : CapabilityStatus.UNVERIFIED,
+      'QR_UTILITY',
+      'https://developer.sepay.vn/en/tien-ich-khac/tao-qr-code',
+      directQrEnabled
+        ? 'Verified receiving account and bank code for VietQR'
+        : 'Requires verified bank account probe before enabling DIRECT_QR',
+    );
+
+    const isBlockedBankForOrderVa =
+      upperBank.includes('ACB') ||
+      (upperBank.includes('VCB') && detectedAccountType === AccountType.PERSONAL);
+
+    await saveCap(
+      CapabilityCode.ORDER_VA,
+      isBlockedBankForOrderVa ? CapabilityStatus.BLOCKED : CapabilityStatus.UNVERIFIED,
+      'POST /bank-accounts/{ba_xid}/orders',
+      'https://developer.sepay.vn/vi/sepay-api/v2/don-hang/tao-don-hang',
+      isBlockedBankForOrderVa
+        ? 'Blocked: configured bank/account_type does not support Order VA'
+        : 'Unverified write capability: requires actual Order VA write smoke receipt (read probe alone never enables ORDER_VA)',
+    );
+
+    await saveCap(
+      CapabilityCode.BANK_REFUND,
+      connection.environment === EnvironmentMode.LIVE &&
+        !(upperBank.includes('VIETIN') && detectedAccountType === AccountType.ENTERPRISE)
+        ? CapabilityStatus.BLOCKED
+        : CapabilityStatus.UNVERIFIED,
+      'POST /v2/refunds',
+      'https://developer.sepay.vn/en/sepay-api/v2/hoan-tien',
+      connection.environment === EnvironmentMode.LIVE
+        ? 'Blocked in LIVE unless enabled VietinBank enterprise account'
+        : 'Unverified in SANDBOX: requires S10 refund smoke receipt',
+    );
+
+    await saveCap(
+      CapabilityCode.GENERAL_PAYOUT,
+      CapabilityStatus.BLOCKED,
+      'N/A',
+      'docs/00-master_reference.md#03',
+      'Blocked: no verified public general disbursement/chi ho sandbox contract',
+    );
+
+    return out;
+  }
+
+  private async probePaymentGatewayConnection(
+    connection: {
+      id: string;
+      workspaceId: string;
+      environment: EnvironmentMode;
+      credentialRef: string;
+    },
+    verifiedBy: string,
+    now: Date,
+    expiresAt: Date,
+  ) {
+    const merchantId = this.configService.get<string>('SEPAY_PG_MERCHANT_ID', '').trim();
+    const secretKey = this.configService.get<string>('SEPAY_PG_SECRET_KEY', '').trim();
+    const pgBase =
+      connection.environment === EnvironmentMode.LIVE
+        ? 'https://pgapi.sepay.vn/v1'
+        : 'https://pgapi-sandbox.sepay.vn/v1';
+
+    let pgReadOk = false;
+    let pgHash = this.sha256('pg-unprobed');
+
+    if (merchantId && secretKey) {
+      try {
+        const auth = Buffer.from(`${merchantId}:${secretKey}`).toString('base64');
+        const res = await this.safeFetch(`${pgBase}/order?per_page=1`, {
+          headers: { Accept: 'application/json', Authorization: `Basic ${auth}` },
+        });
+        pgReadOk = res.ok;
+        pgHash = this.sha256({ status: res.status, ok: res.ok });
+      } catch {
+        pgReadOk = false;
+      }
+    }
+
+    await this.prisma.providerConnection.update({
+      where: { id: connection.id },
+      data: {
+        status: pgReadOk
+          ? ConnectionStatus.VERIFIED
+          : merchantId
+            ? ConnectionStatus.DEGRADED
+            : ConnectionStatus.PENDING,
+        lastVerifiedAt: pgReadOk ? now : null,
+      },
+    });
+
+    const cardEnabled =
+      this.configService.get<string>('SEPAY_PG_CARD_ENABLED', 'false').trim().toLowerCase() ===
+      'true';
+
+    const caps: Array<{
+      cap: CapabilityCode;
+      status: CapabilityStatus;
+      op: string;
+      reason: string;
+    }> = [
+      {
+        cap: CapabilityCode.PG_ORDER_READ,
+        status: pgReadOk ? CapabilityStatus.ENABLED : CapabilityStatus.UNVERIFIED,
+        op: 'GET /order?per_page=1',
+        reason: pgReadOk
+          ? 'Verified PG order read access'
+          : 'Requires valid SEPAY_PG_MERCHANT_ID and SEPAY_PG_SECRET_KEY',
+      },
+      {
+        cap: CapabilityCode.PG_BANK_TRANSFER,
+        status: CapabilityStatus.UNVERIFIED,
+        op: 'POST /v1/checkout/init',
+        reason: 'Requires hosted checkout smoke + IPN receipt',
+      },
+      {
+        cap: CapabilityCode.PG_NAPAS,
+        status: CapabilityStatus.UNVERIFIED,
+        op: 'POST /v1/checkout/init',
+        reason: 'Requires hosted checkout NAPAS smoke + IPN receipt',
+      },
+      {
+        cap: CapabilityCode.PG_CARD,
+        status: cardEnabled ? CapabilityStatus.UNVERIFIED : CapabilityStatus.BLOCKED,
+        op: 'POST /v1/checkout/init',
+        reason: cardEnabled
+          ? 'Requires official sandbox card checkout receipt'
+          : 'Blocked: PG_CARD disabled until official card contract is verified',
+      },
+    ];
+
+    const out: Array<{ capability: CapabilityCode; availability: CapabilityStatus; reason: string }> = [];
+    for (const item of caps) {
+      const receipt: G0Receipt = {
+        family: ProviderFamily.PAYMENT_GATEWAY,
+        capability: item.cap,
+        environment: connection.environment,
+        accountType: AccountType.UNKNOWN,
+        bankCode: null,
+        accountRef: null,
+        credentialScope: connection.credentialRef,
+        source: 'https://developer.sepay.vn/en/cong-thanh-toan/gioi-thieu',
+        operation: item.op,
+        actualReceiptRef: `g0:${connection.environment.toLowerCase()}:pg:${item.cap.toLowerCase()}`,
+        actualResponseContractHash: pgHash,
+        webhookAuthContract: 'X-Secret-Key',
+        verifiedAt: now.toISOString(),
+        expiresAt: item.status === CapabilityStatus.ENABLED ? expiresAt.toISOString() : null,
+        verifiedBy,
+        limits: null,
+        status: item.status,
+        reason: item.reason,
+      };
+      await this.upsertCapabilityRecord({
+        connectionId: connection.id,
+        workspaceId: connection.workspaceId,
+        environment: connection.environment,
+        capability: item.cap,
+        accountScopeKey: 'default',
+        bankCode: null,
+        accountType: AccountType.UNKNOWN,
+        accountRef: null,
+        availability: item.status,
+        receipt,
+        reason: item.reason,
+        verifiedAt: now,
+        expiresAt: item.status === CapabilityStatus.ENABLED ? expiresAt : null,
+        verifiedBy,
+      });
+      out.push({ capability: item.cap, availability: item.status, reason: item.reason });
+    }
+    return out;
+  }
+
+  private async probeBankHubConnection(
+    connection: {
+      id: string;
+      workspaceId: string;
+      environment: EnvironmentMode;
+      credentialRef: string;
+    },
+    verifiedBy: string,
+    now: Date,
+    expiresAt: Date,
+  ) {
+    const clientId = this.configService.get<string>('SEPAY_BANKHUB_CLIENT_ID', '').trim();
+    const clientSecret = this.configService.get<string>('SEPAY_BANKHUB_CLIENT_SECRET', '').trim();
+    const hubBase =
+      connection.environment === EnvironmentMode.LIVE
+        ? 'https://bankhub-api.sepay.vn/v1'
+        : 'https://bankhub-api-sandbox.sepay.vn/v1';
+
+    let companyReadOk = false;
+    let hash = this.sha256('bankhub-unprobed');
+
+    if (clientId && clientSecret) {
+      try {
+        const auth = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+        const tokenRes = await this.safeFetch(`${hubBase}/token`, {
+          method: 'POST',
+          headers: { Accept: 'application/json', Authorization: `Basic ${auth}` },
+        });
+        const accessToken =
+          typeof tokenRes.json?.access_token === 'string'
+            ? tokenRes.json.access_token
+            : null;
+        if (tokenRes.ok && accessToken) {
+          const compRes = await this.safeFetch(`${hubBase}/company`, {
+            headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
+          });
+          companyReadOk = compRes.ok;
+          hash = this.sha256({ status: compRes.status, ok: compRes.ok });
+        }
+      } catch {
+        companyReadOk = false;
+      }
+    }
+
+    await this.prisma.providerConnection.update({
+      where: { id: connection.id },
+      data: {
+        status: companyReadOk
+          ? ConnectionStatus.VERIFIED
+          : clientId
+            ? ConnectionStatus.DEGRADED
+            : ConnectionStatus.PENDING,
+        lastVerifiedAt: companyReadOk ? now : null,
+      },
+    });
+
+    const caps: Array<{ cap: CapabilityCode; status: CapabilityStatus; op: string; reason: string }> = [
+      {
+        cap: CapabilityCode.HUB_COMPANY,
+        status: companyReadOk ? CapabilityStatus.ENABLED : CapabilityStatus.UNVERIFIED,
+        op: 'GET /company',
+        reason: companyReadOk ? 'Verified Bank Hub company access' : 'Requires Bank Hub partner credentials',
+      },
+      {
+        cap: CapabilityCode.HUB_LINK,
+        status: CapabilityStatus.UNVERIFIED,
+        op: 'POST /link-token/create',
+        reason: 'Requires hosted link smoke receipt',
+      },
+      {
+        cap: CapabilityCode.HUB_TRANSACTION_READ,
+        status: CapabilityStatus.UNVERIFIED,
+        op: 'GET /transaction',
+        reason: 'Requires linked Bank Hub account smoke receipt',
+      },
+      {
+        cap: CapabilityCode.HUB_SANDBOX_SIMULATE,
+        status:
+          connection.environment === EnvironmentMode.LIVE
+            ? CapabilityStatus.BLOCKED
+            : CapabilityStatus.UNVERIFIED,
+        op: 'POST /v1/transaction/create',
+        reason:
+          connection.environment === EnvironmentMode.LIVE
+            ? 'Blocked in LIVE: simulator is sandbox-only'
+            : 'Requires Bank Hub sandbox simulator smoke receipt',
+      },
+    ];
+
+    const out: Array<{ capability: CapabilityCode; availability: CapabilityStatus; reason: string }> = [];
+    for (const item of caps) {
+      const receipt: G0Receipt = {
+        family: ProviderFamily.BANK_HUB,
+        capability: item.cap,
+        environment: connection.environment,
+        accountType: AccountType.UNKNOWN,
+        bankCode: null,
+        accountRef: null,
+        credentialScope: connection.credentialRef,
+        source: 'https://developer.sepay.vn/en/bankhub/api/tong-quan-api',
+        operation: item.op,
+        actualReceiptRef: `g0:${connection.environment.toLowerCase()}:hub:${item.cap.toLowerCase()}`,
+        actualResponseContractHash: hash,
+        webhookAuthContract: null,
+        verifiedAt: now.toISOString(),
+        expiresAt: item.status === CapabilityStatus.ENABLED ? expiresAt.toISOString() : null,
+        verifiedBy,
+        limits: null,
+        status: item.status,
+        reason: item.reason,
+      };
+      await this.upsertCapabilityRecord({
+        connectionId: connection.id,
+        workspaceId: connection.workspaceId,
+        environment: connection.environment,
+        capability: item.cap,
+        accountScopeKey: 'default',
+        bankCode: null,
+        accountType: AccountType.UNKNOWN,
+        accountRef: null,
+        availability: item.status,
+        receipt,
+        reason: item.reason,
+        verifiedAt: now,
+        expiresAt: item.status === CapabilityStatus.ENABLED ? expiresAt : null,
+        verifiedBy,
+      });
+      out.push({ capability: item.cap, availability: item.status, reason: item.reason });
+    }
+    return out;
+  }
+
+  private async probeEinvoiceConnection(
+    connection: {
+      id: string;
+      workspaceId: string;
+      environment: EnvironmentMode;
+      credentialRef: string;
+    },
+    verifiedBy: string,
+    now: Date,
+    expiresAt: Date,
+  ) {
+    const clientId = this.configService.get<string>('SEPAY_EINVOICE_CLIENT_ID', '').trim();
+    const clientSecret = this.configService.get<string>('SEPAY_EINVOICE_CLIENT_SECRET', '').trim();
+    const einvBase =
+      connection.environment === EnvironmentMode.LIVE
+        ? 'https://einvoice-api.sepay.vn/v1'
+        : 'https://einvoice-api-sandbox.sepay.vn/v1';
+
+    let discoveryOk = false;
+    let hash = this.sha256('einvoice-unprobed');
+
+    if (clientId && clientSecret) {
+      try {
+        const tokenRes = await this.safeFetch(`${einvBase}/token`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ client_id: clientId, client_secret: clientSecret }),
+        });
+        const accessToken =
+          typeof tokenRes.json?.access_token === 'string'
+            ? tokenRes.json.access_token
+            : null;
+        if (tokenRes.ok && accessToken) {
+          const accRes = await this.safeFetch(`${einvBase}/accounts`, {
+            headers: { Accept: 'application/json', Authorization: `Bearer ${accessToken}` },
+          });
+          discoveryOk = accRes.ok;
+          hash = this.sha256({ status: accRes.status, ok: accRes.ok });
+        }
+      } catch {
+        discoveryOk = false;
+      }
+    }
+
+    await this.prisma.providerConnection.update({
+      where: { id: connection.id },
+      data: {
+        status: discoveryOk
+          ? ConnectionStatus.VERIFIED
+          : clientId
+            ? ConnectionStatus.DEGRADED
+            : ConnectionStatus.PENDING,
+        lastVerifiedAt: discoveryOk ? now : null,
+      },
+    });
+
+    const caps: Array<{ cap: CapabilityCode; status: CapabilityStatus; op: string; reason: string }> = [
+      {
+        cap: CapabilityCode.INVOICE_DISCOVERY,
+        status: discoveryOk ? CapabilityStatus.ENABLED : CapabilityStatus.UNVERIFIED,
+        op: 'GET /v1/accounts',
+        reason: discoveryOk ? 'Verified eInvoice provider discovery' : 'Requires eInvoice client credentials',
+      },
+      {
+        cap: CapabilityCode.INVOICE_ISSUE,
+        status: CapabilityStatus.UNVERIFIED,
+        op: 'POST /invoices/create',
+        reason: 'Requires eInvoice draft/issue smoke receipt',
+      },
+    ];
+
+    const out: Array<{ capability: CapabilityCode; availability: CapabilityStatus; reason: string }> = [];
+    for (const item of caps) {
+      const receipt: G0Receipt = {
+        family: ProviderFamily.EINVOICE,
+        capability: item.cap,
+        environment: connection.environment,
+        accountType: AccountType.UNKNOWN,
+        bankCode: null,
+        accountRef: null,
+        credentialScope: connection.credentialRef,
+        source: 'https://developer.sepay.vn/en/einvoice-api/v1/tong-quan',
+        operation: item.op,
+        actualReceiptRef: `g0:${connection.environment.toLowerCase()}:einvoice:${item.cap.toLowerCase()}`,
+        actualResponseContractHash: hash,
+        webhookAuthContract: null,
+        verifiedAt: now.toISOString(),
+        expiresAt: item.status === CapabilityStatus.ENABLED ? expiresAt.toISOString() : null,
+        verifiedBy,
+        limits: null,
+        status: item.status,
+        reason: item.reason,
+      };
+      await this.upsertCapabilityRecord({
+        connectionId: connection.id,
+        workspaceId: connection.workspaceId,
+        environment: connection.environment,
+        capability: item.cap,
+        accountScopeKey: 'default',
+        bankCode: null,
+        accountType: AccountType.UNKNOWN,
+        accountRef: null,
+        availability: item.status,
+        receipt,
+        reason: item.reason,
+        verifiedAt: now,
+        expiresAt: item.status === CapabilityStatus.ENABLED ? expiresAt : null,
+        verifiedBy,
+      });
+      out.push({ capability: item.cap, availability: item.status, reason: item.reason });
+    }
+    return out;
+  }
+
+  private async recordBlockedFamily(
+    connection: {
+      id: string;
+      workspaceId: string;
+      environment: EnvironmentMode;
+      family: ProviderFamily;
+    },
+    verifiedBy: string,
+    now: Date,
+  ) {
+    const defaults = BLOCKED_CAPABILITY_DEFAULTS.filter(
+      (b) => b.family === connection.family,
+    );
+    const out: Array<{ capability: CapabilityCode; availability: CapabilityStatus; reason: string }> = [];
+    for (const item of defaults) {
+      const receipt: G0Receipt = {
+        family: item.family,
+        capability: item.capability,
+        environment: connection.environment,
+        accountType: AccountType.UNKNOWN,
+        bankCode: null,
+        accountRef: null,
+        credentialScope: 'NONE',
+        source: item.source,
+        operation: 'N/A',
+        actualReceiptRef: `g0:${connection.environment.toLowerCase()}:blocked:${item.capability.toLowerCase()}`,
+        actualResponseContractHash: this.sha256(item.reason),
+        webhookAuthContract: null,
+        verifiedAt: now.toISOString(),
+        expiresAt: null,
+        verifiedBy,
+        limits: null,
+        status: CapabilityStatus.BLOCKED,
+        reason: item.reason,
+      };
+      await this.upsertCapabilityRecord({
+        connectionId: connection.id,
+        workspaceId: connection.workspaceId,
+        environment: connection.environment,
+        capability: item.capability,
+        accountScopeKey: 'default',
+        bankCode: null,
+        accountType: AccountType.UNKNOWN,
+        accountRef: null,
+        availability: CapabilityStatus.BLOCKED,
+        receipt,
+        reason: item.reason,
+        verifiedAt: now,
+        expiresAt: null,
+        verifiedBy,
+      });
+      out.push({
+        capability: item.capability,
+        availability: CapabilityStatus.BLOCKED,
+        reason: item.reason,
+      });
+    }
+    return out;
+  }
+
+  // CFG-06: Revoke provider connection (UC009)
+  async revokeConnection(
+    workspaceId: string,
+    mode: string,
+    connectionId: string,
+    actorId: string,
+  ) {
+    const environment = this.parseMode(mode);
+    const connection = await this.prisma.providerConnection.findFirst({
+      where: { id: connectionId, workspaceId, environment },
+    });
+
+    if (!connection) {
+      throwApiError(NotFoundException, 'RESOURCE_NOT_FOUND', 'Provider connection not found');
+    }
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.providerConnection.update({
+        where: { id: connection.id },
+        data: { status: ConnectionStatus.REVOKED },
+      });
+
+      await tx.providerCapability.updateMany({
+        where: { connectionId: connection.id },
+        data: {
+          availability: CapabilityStatus.BLOCKED,
+          reason: 'Connection revoked by workspace owner',
+        },
+      });
+
+      await tx.auditEvent.create({
+        data: {
+          workspaceId,
+          environment,
+          actorType: 'USER',
+          actorId,
+          action: 'PROVIDER_CONNECTION_REVOKED',
+          subjectType: 'PROVIDER_CONNECTION',
+          subjectId: connection.id,
+          decision: 'ALLOWED',
+        },
+      });
+
+      return saved;
+    });
+
+    return this.wrap({ connection: updated }, environment);
+  }
+
+  // CFG-07: List capabilities for workspace & mode
+  async listCapabilities(workspaceId: string, mode: string) {
+    const environment = this.parseMode(mode);
+    const items = await this.prisma.providerCapability.findMany({
+      where: { workspaceId, environment },
+      orderBy: [{ capability: 'asc' }],
+      include: {
+        connection: {
+          select: {
+            id: true,
+            family: true,
+            displayLabel: true,
+            status: true,
+            credentialRef: true,
+          },
+        },
+      },
+    });
+    return this.wrap({ items }, environment);
+  }
+
+  // BANK-01 & BANK-03: Masked provider bank accounts
+  async listBankAccounts(workspaceId: string, mode: string) {
+    const environment = this.parseMode(mode);
+    const items = await this.prisma.providerAccount.findMany({
+      where: { workspaceId, environment },
+      orderBy: { createdAt: 'asc' },
+    });
+    return this.wrap({ items }, environment);
+  }
+
+  async getBankAccount(workspaceId: string, mode: string, accountId: string) {
+    const environment = this.parseMode(mode);
+    const account = await this.prisma.providerAccount.findFirst({
+      where: { id: accountId, workspaceId, environment },
+    });
+    if (!account) {
+      throwApiError(NotFoundException, 'RESOURCE_NOT_FOUND', 'Bank account not found');
+    }
+    return this.wrap({ account }, environment);
+  }
+
+  // BANK-06: Discover VCB terminals or Sacombank prefixes
+  async getBankAccountVaOptions(
+    workspaceId: string,
+    mode: string,
+    accountId: string,
+  ) {
+    const environment = this.parseMode(mode);
+    const account = await this.prisma.providerAccount.findFirst({
+      where: { id: accountId, workspaceId, environment },
+    });
+    if (!account) {
+      throwApiError(NotFoundException, 'RESOURCE_NOT_FOUND', 'Bank account not found');
+    }
+
+    const baseUrl = this.configService
+      .get<string>('SEPAY_BASE_URL', 'https://userapi-sandbox.sepay.vn/v2')
+      .trim()
+      .replace(/\/$/, '');
+    this.assertHostMatchesMode(environment, baseUrl);
+    const apiToken = this.configService.get<string>('SEPAY_API_TOKEN', '').trim();
+    const upperBank = account.bankCode.toUpperCase();
+
+    if (!apiToken) {
+      return this.wrap(
+        {
+          accountId: account.id,
+          bankCode: account.bankCode,
+          accountType: account.accountType,
+          options: [],
+          note: 'SEPAY_API_TOKEN not configured',
+        },
+        environment,
+      );
+    }
+
+    let endpointPath: string | null = null;
+    if (upperBank.includes('VCB') || upperBank.includes('VIETCOMBANK')) {
+      endpointPath = `/bank-accounts/${account.vendorAccountId}/terminals`;
+    } else if (upperBank.includes('STB') || upperBank.includes('SACOMBANK')) {
+      endpointPath = `/bank-accounts/${account.vendorAccountId}/prefixes`;
+    }
+
+    if (!endpointPath) {
+      return this.wrap(
+        {
+          accountId: account.id,
+          bankCode: account.bankCode,
+          accountType: account.accountType,
+          options: [],
+          note: 'Bank does not require terminal or prefix lookup',
+        },
+        environment,
+      );
+    }
+
+    const res = await this.safeFetch(`${baseUrl}${endpointPath}`, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${apiToken}` },
+    });
+
+    return this.wrap(
+      {
+        accountId: account.id,
+        bankCode: account.bankCode,
+        accountType: account.accountType,
+        endpoint: endpointPath,
+        httpStatus: res.status,
+        options: res.ok ? res.json?.data ?? res.json ?? [] : [],
+      },
+      environment,
+    );
+  }
+
+  // Runtime guard helper used by GatewayService / PaymentsService
   async isCapabilityEnabled(
-    capability: string,
+    capability: CapabilityCode,
     environment: EnvironmentMode,
-    workspaceId = 'default-workspace',
+    workspaceId: string,
   ): Promise<boolean> {
+    const now = new Date();
     const record = await this.prisma.providerCapability.findFirst({
       where: {
         workspaceId,
         environment,
         capability,
         availability: CapabilityStatus.ENABLED,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
       },
       select: { id: true },
     });

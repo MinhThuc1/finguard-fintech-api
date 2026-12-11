@@ -1,12 +1,15 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
+  CapabilityCode,
   EnvironmentMode,
   IntentStatus,
   PaymentRail,
@@ -17,6 +20,7 @@ import {
 import * as crypto from 'crypto';
 import { throwApiError } from '../common/api-error';
 import { PrismaService } from '../database/prisma.service';
+import { ProviderCapabilitiesService } from '../provider-capabilities/provider-capabilities.service';
 import { CreateGatewayIntentDto } from './dto/gateway.dto';
 import { GatewayAdapter } from './gateway.adapter';
 
@@ -32,6 +36,8 @@ export class GatewayService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly gatewayAdapter: GatewayAdapter,
+    @Optional()
+    private readonly capabilitiesService?: ProviderCapabilitiesService,
   ) {}
 
   parseMode(mode: string): EnvironmentMode {
@@ -111,6 +117,32 @@ export class GatewayService {
 
     // Ensure process env matches route mode before creating intent
     this.gatewayAdapter.getClient(environment);
+
+    const enforceCaps =
+      environment === EnvironmentMode.LIVE ||
+      process.env.ENFORCE_PROVIDER_CAPABILITIES === 'true';
+    if (enforceCaps && this.capabilitiesService) {
+      const capabilityMap: Partial<Record<PaymentRail, CapabilityCode>> = {
+        [PaymentRail.PG_BANK_TRANSFER]: CapabilityCode.PG_BANK_TRANSFER,
+        [PaymentRail.PG_NAPAS]: CapabilityCode.PG_NAPAS,
+        [PaymentRail.PG_CARD]: CapabilityCode.PG_CARD,
+      };
+      const requiredCap = capabilityMap[dto.rail];
+      if (requiredCap) {
+        const enabled = await this.capabilitiesService.isCapabilityEnabled(
+          requiredCap,
+          environment,
+          workspaceId,
+        );
+        if (!enabled) {
+          throwApiError(
+            ForbiddenException,
+            'CAPABILITY_NOT_ENABLED',
+            `Capability ${requiredCap} is not enabled or has expired in ${environment}`,
+          );
+        }
+      }
+    }
 
     const existingReplay = await this.prisma.gatewayPaymentIntent.findUnique({
       where: {

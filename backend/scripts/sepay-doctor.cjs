@@ -42,6 +42,7 @@ async function fetchJson(url, token) {
       Accept: 'application/json',
       Authorization: `Bearer ${token}`,
     },
+    signal: AbortSignal.timeout(8000),
   });
   const text = await res.text();
   let json = null;
@@ -50,7 +51,12 @@ async function fetchJson(url, token) {
   } catch {
     json = { raw: text };
   }
-  return { ok: res.ok, status: res.status, data: json };
+  return {
+    ok: res.ok,
+    status: res.status,
+    retryAfter: res.headers.get('x-sepay-userapi-retry-after'),
+    data: json,
+  };
 }
 
 async function main() {
@@ -186,18 +192,32 @@ async function main() {
           }
         }
 
-        if (upperBank.includes('VCB') || upperBank.includes('VIETCOMBANK')) {
-          const termRes = await fetchJson(`${baseUrl}/terminals`, apiToken);
+        if (bankAccountId && (upperBank.includes('VCB') || upperBank.includes('VIETCOMBANK'))) {
+          const termRes = await fetchJson(`${baseUrl}/bank-accounts/${bankAccountId}/terminals`, apiToken);
           if (termRes.ok) {
             const terminals = Array.isArray(termRes.data?.data)
               ? termRes.data.data
               : Array.isArray(termRes.data)
                 ? termRes.data
                 : [];
-            ok(`GET /terminals succeeded (${terminals.length} terminal(s) found)`);
+            ok(`GET /bank-accounts/${bankAccountId}/terminals succeeded (${terminals.length} terminal(s) found)`);
           } else {
-            warn(`GET /terminals returned HTTP ${termRes.status}`);
+            warn(`GET /bank-accounts/${bankAccountId}/terminals returned HTTP ${termRes.status}`);
           }
+        } else if (bankAccountId && (upperBank.includes('STB') || upperBank.includes('SACOMBANK'))) {
+          const prefixRes = await fetchJson(`${baseUrl}/bank-accounts/${bankAccountId}/prefixes`, apiToken);
+          if (prefixRes.ok) {
+            ok(`GET /bank-accounts/${bankAccountId}/prefixes succeeded`);
+          } else {
+            warn(`GET /bank-accounts/${bankAccountId}/prefixes returned HTTP ${prefixRes.status}`);
+          }
+        }
+
+        const txRes = await fetchJson(`${baseUrl}/transactions?limit=1`, apiToken);
+        if (txRes.ok) {
+          ok('GET /transactions?limit=1 succeeded (transaction-read scope verified)');
+        } else {
+          warn(`GET /transactions?limit=1 returned HTTP ${txRes.status}`);
         }
 
         const whRes = await fetchJson(`${baseUrl}/webhooks`, apiToken);

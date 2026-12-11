@@ -80,6 +80,61 @@ enum AccountType {
   UNKNOWN
 }
 
+enum AccountStatus {
+  ACTIVE
+  DEACTIVATION_PENDING
+  DEACTIVATED
+  REACTIVATION_PENDING
+  REVIEW_REQUIRED
+}
+
+enum OperationStatus {
+  CREATED
+  EXECUTING
+  SUCCEEDED
+  FAILED
+  UNKNOWN
+}
+
+enum CapabilityCode {
+  BANK_ACCOUNT_READ
+  BANK_TRANSACTION_READ
+  BANK_WEBHOOK
+  DIRECT_QR
+  STATIC_VA
+  ORDER_VA
+  ORDER_VA_ADDITIONAL
+  ORDER_VA_CANCEL
+  ORDER_CANCEL
+  PARTIAL_COLLECTION
+  PG_BANK_TRANSFER
+  PG_NAPAS
+  PG_CARD
+  PG_ORDER_READ
+  PG_CANCEL
+  PG_VOID
+  BANK_REFUND
+  HUB_COMPANY
+  HUB_LINK
+  HUB_UNLINK
+  HUB_REACTIVATE
+  HUB_TRANSACTION_READ
+  HUB_BALANCE_IPN
+  HUB_SANDBOX_SIMULATE
+  GENERAL_PAYOUT
+  INVOICE_DISCOVERY
+  INVOICE_DRAFT
+  INVOICE_ISSUE
+  INVOICE_DELETE_DRAFT
+  INVOICE_ADJUST
+  INVOICE_REPLACE
+  INVOICE_DOWNLOAD
+  INVOICE_USAGE
+  OAUTH_DELEGATION
+  SPEAKER_PAIR
+  SPEAKER_NOTIFY
+}
+
 enum WorkspaceStatus {
   ACTIVE
   SUSPENDED
@@ -259,7 +314,7 @@ model AdminAuditLog {
 
 model ProviderConnection {
   id               String           @id @default(uuid())
-  workspaceId      String           @default("default-workspace")
+  workspaceId      String
   environment      EnvironmentMode
   family           ProviderFamily
   credentialRef    String
@@ -270,8 +325,12 @@ model ProviderConnection {
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
+  workspace    Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   capabilities ProviderCapability[]
+  accounts     ProviderAccount[]
+  operations   ProviderOperation[]
 
+  @@unique([id, workspaceId, environment])
   @@unique([workspaceId, environment, family, displayLabel])
   @@index([workspaceId, environment])
 }
@@ -279,15 +338,16 @@ model ProviderConnection {
 model ProviderCapability {
   id               String           @id @default(uuid())
   connectionId     String
-  workspaceId      String           @default("default-workspace")
+  workspaceId      String
   environment      EnvironmentMode
-  capability       String
+  capability       CapabilityCode
   accountScopeKey  String           @default("default")
   bankCode         String?
   accountType      AccountType      @default(UNKNOWN)
   accountRef       String?
   availability     CapabilityStatus @default(UNVERIFIED)
-  evidenceRef      Json?
+  evidenceRef      String?
+  receiptJson      Json?
   verifiedAt       DateTime?
   expiresAt        DateTime?
   reason           String?
@@ -299,6 +359,68 @@ model ProviderCapability {
 
   @@unique([connectionId, capability, accountScopeKey])
   @@index([workspaceId, environment, capability])
+}
+
+model ProviderAccount {
+  id               String          @id @default(uuid())
+  connectionId     String
+  workspaceId      String
+  environment      EnvironmentMode
+  vendorAccountId  String
+  bankCode         String
+  accountType      AccountType     @default(UNKNOWN)
+  maskedNumber     String
+  holderNameMasked String?
+  status           AccountStatus   @default(ACTIVE)
+  capabilitiesJson Json?
+  lastSyncedAt     DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  connection ProviderConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@unique([connectionId, vendorAccountId])
+  @@index([workspaceId, environment])
+}
+
+model ProviderOperation {
+  id             String          @id @default(uuid())
+  connectionId   String
+  workspaceId    String
+  environment    EnvironmentMode
+  operationCode  String
+  subjectType    String
+  subjectId      String
+  operationKey   String
+  requestHash    String
+  providerId     String?
+  status         OperationStatus @default(CREATED)
+  lastHttpStatus Int?
+  nextRetryAt    DateTime?
+  receiptRef     String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  connection ProviderConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@unique([connectionId, operationKey])
+  @@index([workspaceId, environment, status])
+}
+
+model EvidenceObject {
+  id             String          @id @default(uuid())
+  workspaceId    String
+  environment    EnvironmentMode
+  objectKey      String          @unique
+  sha256         String
+  mediaType      String          @default("application/json")
+  classification String          @default("REDACTED_RECEIPT")
+  payloadJson    Json?
+  retentionUntil DateTime?
+  createdBy      String?
+  createdAt      DateTime        @default(now())
+
+  @@index([workspaceId, environment, createdAt])
 }
 
 model AuthSession {
@@ -342,8 +464,9 @@ model Workspace {
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 
-  memberships Membership[]
-  settings    WorkspaceSettings[]
+  memberships         Membership[]
+  settings            WorkspaceSettings[]
+  providerConnections ProviderConnection[]
 }
 
 model Membership {
