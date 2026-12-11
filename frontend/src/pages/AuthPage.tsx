@@ -6,82 +6,44 @@ import {
   Eye,
   EyeOff,
   Loader2,
+  MailCheck,
+  RefreshCw,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ThemeToggleButton } from '../components/AppShell';
 import { AuthHaloBackground } from '../components/AuthHaloBackground';
 import { BrandLockup } from '../components/BrandMark';
 import { FG_EASE, FG_SPRING } from '../components/MotionPrimitives';
 import BlurText from '../components/react-bits/BlurText';
-import ShinyText from '../components/react-bits/ShinyText';
-import { apiClient } from '../lib/api-client';
+import {
+  v1FetchMe,
+  v1Login,
+  v1Register,
+  v1ResendVerification,
+  v1VerifyEmail,
+} from '../lib/flowguard-api';
+import { toFriendlyErrorMessage } from '../lib/flowguard-domain';
 import { getSafeReturnUrl } from '../lib/format';
 import { useAuthStore } from '../store/auth.store';
 import { useUiStore } from '../store/ui.store';
-import type { AuthResponse, AuthUser } from '../types';
 
-type AuthMode = 'login' | 'register';
+type AuthMode = 'login' | 'register' | 'verify';
+
 type AuthFieldErrors = {
   fullName?: string;
   email?: string;
   password?: string;
+  token?: string;
 };
 
-const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/;
-
-function parseAuthError(error: unknown): {
-  message: string;
-  field?: keyof AuthFieldErrors;
-  isConflict: boolean;
-} {
-  if (axios.isAxiosError(error)) {
-    const status = error.response?.status;
-    if (status === 409) {
-      return {
-        message: 'Email already registered.',
-        field: 'email',
-        isConflict: true,
-      };
-    }
-    if (status === 401) {
-      return {
-        message: 'Incorrect email or password.',
-        field: 'password',
-        isConflict: false,
-      };
-    }
-    const rawMsg = error.response?.data?.message;
-    const text =
-      Array.isArray(rawMsg) && rawMsg.length > 0
-        ? String(rawMsg[0])
-        : typeof rawMsg === 'string' && rawMsg.trim()
-          ? rawMsg
-          : '';
-    if (text) {
-      const lower = text.toLowerCase();
-      if (lower.includes('name')) return { message: text, field: 'fullName', isConflict: false };
-      if (lower.includes('email')) return { message: text, field: 'email', isConflict: false };
-      if (lower.includes('password')) return { message: text, field: 'password', isConflict: false };
-      return { message: text, isConflict: false };
-    }
-    if (!error.response) {
-      return {
-        message: 'Unable to connect right now. Please try again.',
-        isConflict: false,
-      };
-    }
-  }
-  return { message: 'Something went wrong. Please try again.', isConflict: false };
-}
-
-export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) {
+export function AuthPage({ defaultMode = 'login' }: { defaultMode?: 'login' | 'register' }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
+  const setTokens = useAuthStore((s) => s.setTokens);
   const setSession = useAuthStore((s) => s.setSession);
-  const setUser = useAuthStore((s) => s.setUser);
   const sessionExpiredFlag = useAuthStore((s) => s.sessionExpired);
   const acknowledgeSessionExpired = useAuthStore((s) => s.acknowledgeSessionExpired);
   const showToast = useUiStore((s) => s.showToast);
@@ -92,491 +54,678 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [verificationToken, setVerificationToken] = useState('');
+  const [devTokenHint, setDevTokenHint] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<AuthFieldErrors>({});
   const [formError, setFormError] = useState('');
-  const [isConflictError, setIsConflictError] = useState(false);
+  const [formNotice, setFormNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
 
   const reasonExpired = searchParams.get('reason') === 'session_expired' || sessionExpiredFlag;
-  const reasonPasswordChanged = searchParams.get('reason') === 'password_changed';
-  const returnUrl = getSafeReturnUrl(searchParams.get('returnUrl'));
+  const inviteWorkspace = searchParams.get('inviteWorkspace');
+  const inviteToken = searchParams.get('inviteToken');
 
   useEffect(() => {
     setMode(defaultMode);
-  }, [defaultMode]);
-
-  const passwordStrength = useMemo(() => {
-    const checks = [
-      { ok: password.length >= 8, label: '8+ chars' },
-      { ok: /[A-Z]/.test(password), label: 'uppercase' },
-      { ok: /[a-z]/.test(password), label: 'lowercase' },
-      { ok: /\d/.test(password), label: 'number' },
-      { ok: /[^A-Za-z0-9]/.test(password), label: 'symbol' },
-    ];
-    const score = checks.filter((c) => c.ok).length;
-    const missing = checks.filter((c) => !c.ok).map((c) => c.label);
-    const percent = (score / checks.length) * 100;
-    const barColor =
-      score === 5 ? 'bg-success' : score >= 3 ? 'bg-warning' : score >= 1 ? 'bg-danger' : 'bg-line-strong';
-    const hint =
-      score === 5
-        ? 'Strong password — ready to create account.'
-        : password.length === 0
-          ? 'Use 8+ chars with uppercase, lowercase, number, and symbol.'
-          : `Add ${missing.join(', ')} to make it strong.`;
-    return { score, percent, barColor, hint, isStrong: score === 5 };
-  }, [password]);
-
-  const switchMode = (nextMode: AuthMode) => {
-    if (submitting) return;
-    setMode(nextMode);
-    setPassword('');
     setFieldErrors({});
     setFormError('');
-    setIsConflictError(false);
+  }, [defaultMode]);
+
+  const switchMode = (next: AuthMode) => {
+    setMode(next);
+    setFieldErrors({});
+    setFormError('');
+    setFormNotice('');
+    if (reasonExpired) {
+      acknowledgeSessionExpired();
+      const updated = new URLSearchParams(searchParams);
+      updated.delete('reason');
+      setSearchParams(updated, { replace: true });
+    }
   };
 
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const resolveDestination = () => {
+    if (inviteWorkspace && inviteToken) {
+      return `/team?inviteWorkspace=${encodeURIComponent(inviteWorkspace)}&inviteToken=${encodeURIComponent(inviteToken)}`;
+    }
+    return getSafeReturnUrl(searchParams.get('returnUrl'));
+  };
+
+  const handleLoginSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setFieldErrors({});
     setFormError('');
-    setIsConflictError(false);
+    setFormNotice('');
 
-    const form = event.currentTarget;
-    const trimmedEmail = email.trim();
-    const normalizedName = fullName.trim().replace(/\s+/g, ' ');
-    const nextErrors: AuthFieldErrors = {};
-
-    // Native HTML5 Constraint Validation + domain rules
-    const nameEl = form.elements.namedItem('fullName') as HTMLInputElement | null;
-    const emailEl = form.elements.namedItem('email') as HTMLInputElement | null;
-    const passEl = form.elements.namedItem('password') as HTMLInputElement | null;
-
-    if (mode === 'register') {
-      if (!normalizedName || nameEl?.validity.valueMissing) {
-        nextErrors.fullName = 'Required';
-      } else if (normalizedName.length < 2 || normalizedName.length > 80 || nameEl?.validity.tooShort || nameEl?.validity.tooLong) {
-        nextErrors.fullName = 'Must be 2–80 characters';
-      }
+    const cleanEmail = email.trim().toLowerCase();
+    const errs: AuthFieldErrors = {};
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      errs.email = 'Enter a valid email address.';
     }
-
-    if (!trimmedEmail || emailEl?.validity.valueMissing) {
-      nextErrors.email = 'Required';
-    } else if (emailEl?.validity.typeMismatch || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail) || trimmedEmail.length > 254) {
-      nextErrors.email = 'Enter a valid email';
+    if (!password) {
+      errs.password = 'Enter your password.';
     }
-
-    if (!password || passEl?.validity.valueMissing) {
-      nextErrors.password = 'Required';
-    } else if (password.length > 72 || passEl?.validity.tooLong) {
-      nextErrors.password = 'Max 72 characters';
-    } else if (mode === 'register' && (password.length < 8 || !PASSWORD_REGEX.test(password))) {
-      nextErrors.password = 'Too weak';
-    }
-
-    if (Object.keys(nextErrors).length > 0) {
-      setFieldErrors(nextErrors);
-      const firstInvalid = nextErrors.fullName
-        ? nameEl
-        : nextErrors.email
-          ? emailEl
-          : passEl;
-      firstInvalid?.focus();
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
       return;
     }
 
     setSubmitting(true);
     try {
-      const endpoint = mode === 'register' ? '/auth/register' : '/auth/login';
-      const payload =
-        mode === 'register'
-          ? { fullName: normalizedName, email: trimmedEmail, password }
-          : { email: trimmedEmail, password };
+      const loginPayload = await v1Login({ email: cleanEmail, password });
+      setTokens(loginPayload.accessToken, loginPayload.refreshToken);
+      const profile = await v1FetchMe();
+      setSession(loginPayload.accessToken, loginPayload.refreshToken, profile);
+      showToast(`Welcome back, ${profile.fullName}`);
+      navigate(resolveDestination(), { replace: true });
+    } catch (err) {
+      const code = axios.isAxiosError(err)
+        ? (err.response?.data as { errorCode?: string; code?: string } | undefined)?.errorCode ??
+          (err.response?.data as { errorCode?: string; code?: string } | undefined)?.code
+        : undefined;
 
-      const { data } = await apiClient.post<AuthResponse>(endpoint, payload);
-      setSession(data.accessToken, data.user);
-
-      const profile = await apiClient.get<{ user: AuthUser }>('/auth/me', {
-        headers: { Authorization: `Bearer ${data.accessToken}` },
-      });
-      setUser(profile.data.user);
-      acknowledgeSessionExpired();
-
-      if (searchParams.has('reason')) {
-        searchParams.delete('reason');
-        setSearchParams(searchParams, { replace: true });
-      }
-
-      showToast(mode === 'register' ? 'Account and VND wallet created' : 'Signed in to FinGuard');
-      navigate(returnUrl, { replace: true });
-    } catch (requestError) {
-      const parsed = parseAuthError(requestError);
-      if (parsed.field) {
-        setFieldErrors({ [parsed.field]: parsed.message });
+      if (code === 'ACCOUNT_NOT_ACTIVE') {
+        setMode('verify');
+        setFormNotice('Your account is waiting for email verification. Enter your code or request a new one.');
       } else {
-        setFormError(parsed.message);
+        setFormError(toFriendlyErrorMessage(err, 'Could not sign you in right now. Please try again.'));
       }
-      setIsConflictError(parsed.isConflict);
     } finally {
       setSubmitting(false);
     }
   };
 
+  const handleRegisterSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setFieldErrors({});
+    setFormError('');
+    setFormNotice('');
+
+    const cleanName = fullName.trim();
+    const cleanEmail = email.trim().toLowerCase();
+    const errs: AuthFieldErrors = {};
+
+    if (cleanName.length < 2) {
+      errs.fullName = 'Enter your full name (at least 2 characters).';
+    }
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      errs.email = 'Enter a valid work or personal email address.';
+    }
+    if (password.length < 8) {
+      errs.password = 'Use at least 8 characters for your password.';
+    }
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const registered = await v1Register({
+        fullName: cleanName,
+        email: cleanEmail,
+        password,
+      });
+      setEmail(registered.email);
+      setDevTokenHint(registered.devVerificationToken ?? null);
+      setVerificationToken(registered.devVerificationToken ?? '');
+      setMode('verify');
+      setFormNotice(
+        'Account created. Verify your email address to activate sign-in and set up your workspace.',
+      );
+      showToast('Account created — check your verification code');
+    } catch (err) {
+      setFormError(
+        toFriendlyErrorMessage(err, 'Could not create your account right now. Please try again.'),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerifySubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setFieldErrors({});
+    setFormError('');
+    setFormNotice('');
+
+    const cleanToken = verificationToken.trim();
+    if (cleanToken.length < 16) {
+      setFieldErrors({ token: 'Paste the full verification code you received.' });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const result = await v1VerifyEmail({ token: cleanToken });
+      setEmail(result.user.email);
+      setVerificationToken('');
+      setDevTokenHint(null);
+      setMode('login');
+      setFormNotice('Email verified. Sign in with your password to open your FlowGuard workspace.');
+      showToast('Email verified — you can sign in now');
+    } catch (err) {
+      setFormError(
+        toFriendlyErrorMessage(err, 'Verification code could not be accepted. Try requesting a new code.'),
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setFieldErrors({ email: 'Enter your email address first so we know where to send a new code.' });
+      return;
+    }
+
+    setResending(true);
+    setFormError('');
+    try {
+      const res = await v1ResendVerification({ email: cleanEmail });
+      if (res.devVerificationToken) {
+        setDevTokenHint(res.devVerificationToken);
+        setVerificationToken(res.devVerificationToken);
+      }
+      setFormNotice('If this account is waiting for verification, a fresh code has been sent.');
+      showToast('Fresh verification code issued');
+    } catch (err) {
+      setFormError(toFriendlyErrorMessage(err, 'Could not resend verification right now.'));
+    } finally {
+      setResending(false);
+    }
+  };
+
   return (
-    <div className="relative flex min-h-[100svh] flex-col overflow-hidden bg-bg">
-      {/* Full-Bleed Continuous 04 Nighty night ShaderGradient */}
-      <AuthHaloBackground theme={theme} />
+    <div className="relative min-h-[100svh] overflow-x-clip bg-bg text-ink">
+      <div className="mx-auto grid min-h-[100svh] w-full max-w-[1320px] grid-cols-1 lg:grid-cols-12">
+        {/* Left Editorial Hero (7 cols on desktop, hidden below lg? No: form-first below 860px) */}
+        <section className="relative order-2 flex flex-col justify-between overflow-hidden border-t border-line bg-surface px-6 py-10 lg:order-1 lg:col-span-7 lg:border-t-0 lg:border-r lg:px-12 lg:py-12">
+          <div className="pointer-events-none absolute inset-0 opacity-60">
+            <AuthHaloBackground theme={theme} />
+          </div>
 
-      <a
-        href="#auth-heading"
-        className="fixed top-3 left-3 z-50 -translate-y-40 rounded-lg bg-action px-3.5 py-2.5 text-sm font-semibold text-action-ink transition-transform focus:translate-y-0"
-      >
-        Skip to authentication form
-      </a>
-
-      {/* Unified Equal-Edge Container (max-w-[1060px] centered — eliminates middle chasm) */}
-      <div className="relative z-10 mx-auto flex w-full max-w-[1060px] flex-1 flex-col px-5 py-6 sm:px-10 sm:py-8">
-        {/* Top Bar: Animated Rail Glide Intro Brand Lockup */}
-        <header className="flex items-center justify-between gap-4">
-          <BrandLockup layout="horizontal" size="md" animation="intro" />
-        </header>
-
-        {/* Centered Two-Column Composition with Tight Hairline Seam */}
-        <div className="my-auto grid grid-cols-1 items-center py-8 min-[900px]:grid-cols-[minmax(0,1.08fr)_1px_minmax(360px,400px)] min-[900px]:gap-10 lg:gap-14">
-          {/* Left Editorial Statement (Desktop >= 900px) */}
-          <aside
-            aria-label="FinGuard wallet overview"
-            className="hidden min-w-0 flex-col justify-center min-[900px]:flex"
-          >
-            <div className="tabular-mono mb-4 inline-flex items-center gap-2 text-xs tracking-[0.06em] text-accent uppercase">
-              <span className="h-2 w-2 rounded-[2px] bg-accent" aria-hidden="true" />
-              <ShinyText
-                text="Personal VND Wallet"
-                trigger="view"
-                color={theme === 'dark' ? '#dfb45f' : '#8f6414'}
-                shineColor={theme === 'dark' ? '#fff4d4' : '#d9a43b'}
-                speed={1.8}
-                shineWidth={28}
-                glow={0}
-              />
+          <div className="relative z-10 flex items-center justify-between gap-4">
+            <BrandLockup size="md" animation="intro" tagline="Merchant Financial Operations" />
+            <div className="lg:hidden">
+              <ThemeToggleButton />
             </div>
+          </div>
 
-            <h1 className="m-0 mb-5 text-[clamp(34px,3.6vw,48px)] leading-[1.06] font-semibold tracking-[-0.03em] text-ink">
+          <div className="relative z-10 my-10 max-w-xl">
+            <p className="tabular-mono text-[11px] font-medium tracking-[0.14em] text-accent uppercase">
+              FlowGuard Finance · SePay Connected
+            </p>
+            <h1 className="mt-3 text-3xl leading-[1.12] font-semibold tracking-[-0.03em] text-ink sm:text-4xl lg:text-[42px]">
               <BlurText
-                text="Send, receive, and track VND without friction."
-                trigger="load"
+                text="One workspace from customer payment to confirmed record."
+                delay={30}
                 animateBy="words"
-                direction="top"
-                delay={45}
-                blur={5}
-                distance={14}
-                stepDuration={0.32}
+                direction="bottom"
               />
             </h1>
-            <p className="m-0 max-w-[44ch] text-base leading-relaxed text-ink/80">
-              Open your VND wallet in seconds, send and receive money effortlessly, and share your
-              personal FinGuard QR code anywhere.
+            <p className="mt-4 max-w-lg text-sm leading-relaxed text-muted sm:text-base">
+              Manage merchant workspaces, role-based team access, verified SePay service
+              connections, and hosted checkout links — with Sandbox and Live worlds strictly
+              separated.
             </p>
-          </aside>
 
-          {/* Whisper-Thin Gradient Hairline Divider (Desktop >= 900px) */}
-          <div
-            aria-hidden="true"
-            className="hidden h-72 w-px bg-gradient-to-b from-transparent via-line-strong to-transparent min-[900px]:block"
-          />
+            {/* Live product UI preview strip (plain end-user facts, sharp borders, no fake claims) */}
+            <div className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="rounded-md border border-line bg-bg/80 p-4 backdrop-blur-xs">
+                <div className="text-[11px] font-medium tracking-[0.06em] text-muted-subtle uppercase">
+                  Workspaces &amp; Roles
+                </div>
+                <div className="mt-1.5 text-sm font-semibold text-ink">
+                  Owner, Finance, Cashier, Auditor
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-muted">
+                  Invite teammates with least-privilege roles and protected ownership.
+                </p>
+              </div>
+              <div className="rounded-md border border-line bg-bg/80 p-4 backdrop-blur-xs">
+                <div className="text-[11px] font-medium tracking-[0.06em] text-muted-subtle uppercase">
+                  Honest Connections
+                </div>
+                <div className="mt-1.5 text-sm font-semibold text-ink">
+                  Verified SePay Capabilities
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-muted">
+                  See exactly which services are active, pending verification, or unavailable.
+                </p>
+              </div>
+              <div className="rounded-md border border-line bg-bg/80 p-4 backdrop-blur-xs">
+                <div className="text-[11px] font-medium tracking-[0.06em] text-muted-subtle uppercase">
+                  Hosted Checkout
+                </div>
+                <div className="mt-1.5 text-sm font-semibold text-ink">
+                  Expiring Customer Links
+                </div>
+                <p className="mt-1 text-xs leading-relaxed text-muted">
+                  Status updates only after direct server confirmation from SePay.
+                </p>
+              </div>
+            </div>
+          </div>
 
-          {/* Right Floating Auth Form — Zero Box Background, Crisp Contrast */}
-          <main className="mx-auto flex w-full max-w-[400px] min-w-0 flex-col gap-5 min-[900px]:mx-0">
-            <div>
-              <h2
-                id="auth-heading"
-                className="m-0 text-2xl font-semibold tracking-[-0.025em] text-ink"
-              >
-                {mode === 'login' ? 'Welcome back' : 'Create your wallet'}
-              </h2>
-              <p className="mt-1.5 text-sm text-ink/75">
-                {mode === 'login'
-                  ? 'Sign in with your email and password to open your wallet.'
-                  : 'Set up your account and personal VND wallet in one step.'}
-              </p>
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-5 text-xs text-muted">
+            <span>Direct settlement to your authorized receiving bank account</span>
+            <span className="tabular-mono text-muted-subtle">VND · Sandbox / Live Isolated</span>
+          </div>
+        </section>
+
+        {/* Right Form Column (5 cols on desktop, first on mobile) */}
+        <section className="order-1 flex flex-col justify-center px-6 py-8 lg:order-2 lg:col-span-5 lg:px-12 lg:py-12">
+          <div className="mx-auto w-full max-w-[420px]">
+            <div className="mb-8 flex items-center justify-between gap-4">
+              <div className="lg:hidden">
+                <BrandLockup size="sm" animation="none" />
+              </div>
+              <div className="ml-auto hidden lg:block">
+                <ThemeToggleButton showLabel />
+              </div>
             </div>
 
-            {reasonExpired && (
-              <div
-                role="alert"
-                className="flex items-start gap-2.5 rounded-xl border border-warning-line bg-warning-soft px-3.5 py-3 text-xs leading-relaxed backdrop-blur-md"
-                style={{ color: 'var(--warning-ink)' }}
-              >
-                <AlertCircle size={16} className="mt-0.5 shrink-0 text-warning" />
+            {/* Session expired banner */}
+            <AnimatePresence>
+              {reasonExpired && (
+                <motion.div
+                  initial={{ opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  className="mb-5 flex items-start gap-2.5 rounded-md border border-warning-line bg-warning-soft px-3.5 py-3 text-xs text-warning"
+                >
+                  <AlertCircle size={16} className="mt-0.5 shrink-0" />
+                  <span>Your session expired. Sign in again to continue working safely.</span>
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            {/* Invite handoff banner */}
+            {inviteWorkspace && inviteToken && (
+              <div className="mb-5 flex items-start gap-2.5 rounded-md border border-accent-line bg-accent-soft px-3.5 py-3 text-xs text-ink">
+                <MailCheck size={16} className="mt-0.5 shrink-0 text-accent" />
                 <span>
-                  Your session expired or your account is no longer active. Please sign in again.
+                  Sign in with the invited email address to accept your pending workspace
+                  invitation.
                 </span>
               </div>
             )}
 
-            {reasonPasswordChanged && !reasonExpired && (
-              <div
-                role="status"
-                className="flex items-start gap-2.5 rounded-xl border border-success-line bg-success-soft px-3.5 py-3 text-xs leading-relaxed text-success backdrop-blur-md"
-              >
-                <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
-                <span>
-                  Your password has been updated. Please sign in with your new password.
-                </span>
-              </div>
-            )}
-
-            {/* Frosted Segmented Mode Switch Hovering Above Gradient */}
+            {/* Mode Switch Tabs (Login / Register / Verify) */}
             <div
               role="tablist"
-              aria-label="Authentication mode"
-              className="grid grid-cols-2 gap-1 rounded-xl border border-line-strong bg-bg/45 p-1 backdrop-blur-md"
+              aria-label="Account access mode"
+              className="mb-6 grid grid-cols-3 gap-1 rounded-md border border-line bg-surface p-1"
             >
-              {(['login', 'register'] as const).map((tab) => {
-                const active = mode === tab;
+              {(
+                [
+                  { id: 'login', label: 'Sign in' },
+                  { id: 'register', label: 'Create account' },
+                  { id: 'verify', label: 'Verify email' },
+                ] as const
+              ).map((tab) => {
+                const active = mode === tab.id;
                 return (
                   <button
-                    key={tab}
+                    key={tab.id}
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    disabled={submitting}
-                    onClick={() => switchMode(tab)}
-                    className={`relative min-h-11 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors sm:min-h-9.5 ${
-                      active ? 'text-ink' : 'text-ink/70 hover:text-ink'
+                    onClick={() => switchMode(tab.id)}
+                    className={`rounded py-2 text-xs font-medium transition-colors ${
+                      active
+                        ? 'bg-surface-2 text-ink'
+                        : 'text-muted hover:text-ink'
                     }`}
                   >
-                    {active && (
-                      <motion.span
-                        layoutId="auth-mode-pill"
-                        transition={FG_SPRING}
-                        className="pointer-events-none absolute inset-0 rounded-lg border border-line-strong bg-surface/85 shadow-xs backdrop-blur-sm"
-                      />
-                    )}
-                    <span className="relative z-10">
-                      {tab === 'login' ? 'Sign In' : 'Create Account'}
-                    </span>
+                    {tab.label}
                   </button>
                 );
               })}
             </div>
 
-            <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-              <AnimatePresence initial={false}>
-                {mode === 'register' && (
-                  <motion.div
-                    key="fullname-field"
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto' }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.24, ease: FG_EASE }}
-                    className="overflow-hidden"
-                  >
-                    <div className="flex flex-col gap-1.5 pb-0.5">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <label htmlFor="auth-fullname" className="text-[13px] font-medium text-ink/85">
-                          Full Name
-                        </label>
-                        {fieldErrors.fullName && (
-                          <span role="alert" className="text-right text-xs font-medium text-danger">
-                            {fieldErrors.fullName}
-                          </span>
-                        )}
-                      </div>
-                      <input
-                        id="auth-fullname"
-                        name="fullName"
-                        type="text"
-                        autoComplete="name"
-                        minLength={2}
-                        maxLength={80}
-                        placeholder="Alex Vu"
-                        value={fullName}
-                        aria-invalid={Boolean(fieldErrors.fullName)}
-                        onChange={(e) => {
-                          setFullName(e.target.value);
-                          if (fieldErrors.fullName) setFieldErrors((p) => ({ ...p, fullName: undefined }));
-                        }}
-                        disabled={submitting}
-                        required
-                        className={`min-h-11 w-full rounded-xl border bg-bg/55 px-3.5 text-sm text-ink placeholder:text-muted backdrop-blur-md transition outline-none focus:bg-bg/80 focus:ring-3 ${
-                          fieldErrors.fullName
-                            ? 'border-danger focus:border-danger focus:ring-danger-soft'
-                            : 'border-line-strong hover:border-ink/40 focus:border-accent focus:ring-accent-soft'
-                        }`}
-                      />
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-baseline justify-between gap-2">
-                  <label htmlFor="auth-email" className="text-[13px] font-medium text-ink/85">
-                    Email address
-                  </label>
-                  {fieldErrors.email && (
-                    <span role="alert" className="text-right text-xs font-medium text-danger">
-                      {fieldErrors.email}
-                      {isConflictError && (
-                        <button
-                          type="button"
-                          onClick={() => switchMode('login')}
-                          className="ml-1.5 font-semibold text-accent underline"
-                        >
-                          Sign in
-                        </button>
-                      )}
-                    </span>
-                  )}
-                </div>
-                <input
-                  id="auth-email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  maxLength={254}
-                  placeholder="you@finguard.example"
-                  value={email}
-                  aria-invalid={Boolean(fieldErrors.email)}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (fieldErrors.email) {
-                      setFieldErrors((p) => ({ ...p, email: undefined }));
-                      setIsConflictError(false);
-                    }
-                  }}
-                  disabled={submitting}
-                  required
-                  className={`min-h-11 w-full rounded-xl border bg-bg/55 px-3.5 text-sm text-ink placeholder:text-muted backdrop-blur-md transition outline-none focus:bg-bg/80 focus:ring-3 ${
-                    fieldErrors.email
-                      ? 'border-danger focus:border-danger focus:ring-danger-soft'
-                      : 'border-line-strong hover:border-ink/40 focus:border-accent focus:ring-accent-soft'
-                  }`}
-                />
+            {formNotice && (
+              <div
+                role="status"
+                className="mb-4 flex items-start gap-2.5 rounded-md border border-success-line bg-success-soft px-3.5 py-3 text-xs text-success"
+              >
+                <CheckCircle2 size={15} className="mt-0.5 shrink-0" />
+                <span>{formNotice}</span>
               </div>
+            )}
 
-              <div className="flex flex-col gap-1.5">
-                <div className="flex items-baseline justify-between gap-2">
-                  <label htmlFor="auth-password" className="text-[13px] font-medium text-ink/85">
-                    Password
-                  </label>
-                  {fieldErrors.password && (
-                    <span role="alert" className="text-right text-xs font-medium text-danger">
-                      {fieldErrors.password}
-                    </span>
-                  )}
-                </div>
-                <div className="relative flex items-center">
-                  <input
-                    id="auth-password"
-                    name="password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                    minLength={mode === 'register' ? 8 : undefined}
-                    maxLength={72}
-                    placeholder="Enter your password"
-                    value={password}
-                    aria-invalid={Boolean(fieldErrors.password)}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
-                    }}
-                    disabled={submitting}
-                    required
-                    className={`min-h-11 w-full rounded-xl border bg-bg/55 pr-11 pl-3.5 text-sm text-ink placeholder:text-muted backdrop-blur-md transition outline-none focus:bg-bg/80 focus:ring-3 ${
-                      fieldErrors.password
-                        ? 'border-danger focus:border-danger focus:ring-danger-soft'
-                        : 'border-line-strong hover:border-ink/40 focus:border-accent focus:ring-accent-soft'
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="absolute right-1.5 inline-flex h-8.5 w-8.5 items-center justify-center rounded-lg text-ink/70 transition hover:text-ink"
-                  >
-                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-                  </button>
-                </div>
+            {formError && (
+              <div
+                role="alert"
+                className="mb-4 flex items-start gap-2.5 rounded-md border border-danger-line bg-danger-soft px-3.5 py-3 text-xs text-danger"
+              >
+                <AlertCircle size={15} className="mt-0.5 shrink-0" />
+                <span>{formError}</span>
+              </div>
+            )}
 
-                <AnimatePresence initial={false}>
-                  {mode === 'register' && (
-                    <motion.div
-                      key="pw-strength"
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.24, ease: FG_EASE }}
-                      aria-live="polite"
-                      className="overflow-hidden"
+            <AnimatePresence mode="wait" initial={false}>
+              {mode === 'login' && (
+                <motion.form
+                  key="login-form"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2, ease: FG_EASE }}
+                  onSubmit={handleLoginSubmit}
+                  className="space-y-4"
+                  noValidate
+                >
+                  <div>
+                    <h2 className="text-xl font-semibold tracking-tight text-ink">
+                      Sign in to FlowGuard
+                    </h2>
+                    <p className="mt-1 text-xs text-muted">
+                      Access your merchant workspaces and payment collections.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label htmlFor="login-email" className="mb-1.5 block text-xs font-medium text-ink">
+                      Email address
+                    </label>
+                    <input
+                      id="login-email"
+                      type="email"
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="owner@company.example"
+                      className="w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2.5 text-sm text-ink transition-colors placeholder:text-muted-subtle focus:border-accent focus:outline-none"
+                    />
+                    {fieldErrors.email && (
+                      <p className="mt-1 text-xs text-danger">{fieldErrors.email}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="login-password"
+                      className="mb-1.5 block text-xs font-medium text-ink"
                     >
-                      <div className="mt-2 flex flex-col gap-1.5">
-                        <div
-                          role="progressbar"
-                          aria-label="Password strength"
-                          aria-valuemin={0}
-                          aria-valuemax={5}
-                          aria-valuenow={passwordStrength.score}
-                          className="h-1.5 w-full overflow-hidden rounded-full bg-bg/60"
-                        >
-                          <motion.div
-                            initial={false}
-                            animate={{ width: `${passwordStrength.percent}%` }}
-                            transition={{ duration: 0.25, ease: FG_EASE }}
-                            className={`h-full rounded-full transition-colors duration-200 ${passwordStrength.barColor}`}
-                          />
-                        </div>
-                        <p
-                          className={`m-0 truncate text-xs transition-colors ${
-                            passwordStrength.isStrong ? 'text-success' : 'text-ink/75'
-                          }`}
-                        >
-                          {passwordStrength.hint}
-                        </p>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+                      Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="login-password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Enter your password"
+                        className="w-full rounded-md border border-line bg-[var(--input-bg)] py-2.5 pr-10 pl-3.5 text-sm text-ink transition-colors placeholder:text-muted-subtle focus:border-accent focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute top-1/2 right-3 -translate-y-1/2 text-muted transition-colors hover:text-ink"
+                      >
+                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                    {fieldErrors.password && (
+                      <p className="mt-1 text-xs text-danger">{fieldErrors.password}</p>
+                    )}
+                  </div>
 
-              {formError && (
-                <p role="alert" className="m-0 text-xs font-medium text-danger">
-                  {formError}
-                </p>
+                  <motion.button
+                    type="submit"
+                    disabled={submitting}
+                    whileTap={{ scale: 0.99 }}
+                    transition={FG_SPRING}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-action px-4 py-2.5 text-sm font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-60"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 size={16} className="animate-spin" />
+                        <span>Signing in…</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Sign in</span>
+                        <ArrowRight size={16} />
+                      </>
+                    )}
+                  </motion.button>
+                </motion.form>
               )}
 
-              <motion.button
-                type="submit"
-                disabled={submitting}
-                whileHover={{ y: -1.5 }}
-                whileTap={{ scale: 0.98 }}
-                transition={FG_SPRING}
-                className="group mt-1 inline-flex min-h-11.5 w-full items-center justify-center gap-2 rounded-xl bg-action px-4 text-sm font-semibold text-action-ink shadow-md transition-colors hover:bg-action-hover disabled:opacity-60"
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 size={16} className="animate-spin" />
-                    <span>Processing…</span>
-                  </>
-                ) : (
-                  <>
-                    <span>{mode === 'login' ? 'Sign In' : 'Create Account'}</span>
-                    <ArrowRight
-                      size={16}
-                      className="transition-transform duration-150 group-hover:translate-x-0.5"
-                    />
-                  </>
-                )}
-              </motion.button>
-            </form>
-          </main>
-        </div>
-      </div>
+              {mode === 'register' && (
+                <motion.form
+                  key="register-form"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2, ease: FG_EASE }}
+                  onSubmit={handleRegisterSubmit}
+                  className="space-y-4"
+                  noValidate
+                >
+                  <div>
+                    <h2 className="text-xl font-semibold tracking-tight text-ink">
+                      Create your account
+                    </h2>
+                    <p className="mt-1 text-xs text-muted">
+                      Verify your email next, then create or join a merchant workspace.
+                    </p>
+                  </div>
 
-      {/* Bare Theme Toggle Icon in Bottom-Left Corner */}
-      <div className="fixed bottom-3 left-3 z-30">
-        <ThemeToggleButton bare iconSize={22} />
+                  <div>
+                    <label
+                      htmlFor="register-name"
+                      className="mb-1.5 block text-xs font-medium text-ink"
+                    >
+                      Full name
+                    </label>
+                    <input
+                      id="register-name"
+                      type="text"
+                      autoComplete="name"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="Minh Nguyen"
+                      className="w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2.5 text-sm text-ink transition-colors placeholder:text-muted-subtle focus:border-accent focus:outline-none"
+                    />
+                    {fieldErrors.fullName && (
+                      <p className="mt-1 text-xs text-danger">{fieldErrors.fullName}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="register-email"
+                      className="mb-1.5 block text-xs font-medium text-ink"
+                    >
+                      Email address
+                    </label>
+                    <input
+                      id="register-email"
+                      type="email"
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="owner@company.example"
+                      className="w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2.5 text-sm text-ink transition-colors placeholder:text-muted-subtle focus:border-accent focus:outline-none"
+                    />
+                    {fieldErrors.email && (
+                      <p className="mt-1 text-xs text-danger">{fieldErrors.email}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="register-password"
+                      className="mb-1.5 block text-xs font-medium text-ink"
+                    >
+                      Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="register-password"
+                        type={showPassword ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="At least 8 characters"
+                        className="w-full rounded-md border border-line bg-[var(--input-bg)] py-2.5 pr-10 pl-3.5 text-sm text-ink transition-colors placeholder:text-muted-subtle focus:border-accent focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        className="absolute top-1/2 right-3 -translate-y-1/2 text-muted transition-colors hover:text-ink"
+                      >
+                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                    {fieldErrors.password && (
+                      <p className="mt-1 text-xs text-danger">{fieldErrors.password}</p>
+                    )}
+                  </div>
+
+                  <motion.button
+                    type="submit"
+                    disabled={submitting}
+                    whileTap={{ scale: 0.99 }}
+                    transition={FG_SPRING}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-action px-4 py-2.5 text-sm font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-60"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 size={16} className="animate-spin" />
+                        <span>Creating account…</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Create account</span>
+                        <ArrowRight size={16} />
+                      </>
+                    )}
+                  </motion.button>
+                </motion.form>
+              )}
+
+              {mode === 'verify' && (
+                <motion.form
+                  key="verify-form"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2, ease: FG_EASE }}
+                  onSubmit={handleVerifySubmit}
+                  className="space-y-4"
+                  noValidate
+                >
+                  <div>
+                    <h2 className="text-xl font-semibold tracking-tight text-ink">
+                      Verify your email
+                    </h2>
+                    <p className="mt-1 text-xs text-muted">
+                      Paste the single-use verification code sent to your email address.
+                    </p>
+                  </div>
+
+                  {devTokenHint && (
+                    <div className="rounded-md border border-accent-line bg-accent-soft p-3 text-xs text-ink">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-medium text-accent">Test environment code ready</span>
+                        <button
+                          type="button"
+                          onClick={() => setVerificationToken(devTokenHint)}
+                          className="font-semibold text-accent underline underline-offset-2"
+                        >
+                          Fill code
+                        </button>
+                      </div>
+                      <p className="tabular-mono mt-1.5 break-all text-[11px] text-muted">
+                        {devTokenHint}
+                      </p>
+                    </div>
+                  )}
+
+                  <div>
+                    <label
+                      htmlFor="verify-email"
+                      className="mb-1.5 block text-xs font-medium text-ink"
+                    >
+                      Email address (for resending)
+                    </label>
+                    <input
+                      id="verify-email"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="owner@company.example"
+                      className="w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2.5 text-sm text-ink transition-colors placeholder:text-muted-subtle focus:border-accent focus:outline-none"
+                    />
+                    {fieldErrors.email && (
+                      <p className="mt-1 text-xs text-danger">{fieldErrors.email}</p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="verify-token"
+                      className="mb-1.5 block text-xs font-medium text-ink"
+                    >
+                      Verification code
+                    </label>
+                    <input
+                      id="verify-token"
+                      type="text"
+                      value={verificationToken}
+                      onChange={(e) => setVerificationToken(e.target.value)}
+                      placeholder="Paste your verification code"
+                      className="tabular-mono w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2.5 text-xs text-ink transition-colors placeholder:text-muted-subtle focus:border-accent focus:outline-none"
+                    />
+                    {fieldErrors.token && (
+                      <p className="mt-1 text-xs text-danger">{fieldErrors.token}</p>
+                    )}
+                  </div>
+
+                  <motion.button
+                    type="submit"
+                    disabled={submitting}
+                    whileTap={{ scale: 0.99 }}
+                    transition={FG_SPRING}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-action px-4 py-2.5 text-sm font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-60"
+                  >
+                    {submitting ? (
+                      <>
+                        <Loader2 size={16} className="animate-spin" />
+                        <span>Verifying…</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Verify email</span>
+                        <ArrowRight size={16} />
+                      </>
+                    )}
+                  </motion.button>
+
+                  <button
+                    type="button"
+                    onClick={handleResendVerification}
+                    disabled={resending}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-line bg-surface px-4 py-2 text-xs font-medium text-muted transition-colors hover:border-line-strong hover:text-ink disabled:opacity-60"
+                  >
+                    <RefreshCw size={14} className={resending ? 'animate-spin' : ''} />
+                    <span>{resending ? 'Sending new code…' : 'Resend verification code'}</span>
+                  </button>
+                </motion.form>
+              )}
+            </AnimatePresence>
+          </div>
+        </section>
       </div>
     </div>
   );
