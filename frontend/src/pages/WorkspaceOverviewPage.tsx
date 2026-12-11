@@ -18,6 +18,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FG_EASE, FG_SPRING, MotionItem, MotionPage } from '../components/MotionPrimitives';
+import { RoleIcon } from '../components/RoleIcon';
 import {
   fetchProviderCapabilities,
   v1CreateWorkspace,
@@ -42,7 +43,7 @@ export function WorkspaceOverviewPage() {
   const setActiveWorkspaceId = useAuthStore((s) => s.setActiveWorkspaceId);
   const showToast = useUiStore((s) => s.showToast);
 
-  const [showCreateForm, setShowCreateForm] = useState(
+  const [createModalOpen, setCreateModalOpen] = useState(
     searchParams.get('newWorkspace') === '1',
   );
   const [workspacesModalOpen, setWorkspacesModalOpen] = useState(false);
@@ -61,18 +62,27 @@ export function WorkspaceOverviewPage() {
 
   useEffect(() => {
     if (searchParams.get('newWorkspace') === '1') {
-      setShowCreateForm(true);
+      setCreateModalOpen(true);
     }
   }, [searchParams]);
 
   useEffect(() => {
-    if (!workspacesModalOpen) return;
+    if (!workspacesModalOpen && !createModalOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setWorkspacesModalOpen(false);
+      if (event.key !== 'Escape') return;
+      if (workspacesModalOpen) setWorkspacesModalOpen(false);
+      if (createModalOpen && !creating) {
+        setCreateModalOpen(false);
+        if (searchParams.has('newWorkspace')) {
+          const next = new URLSearchParams(searchParams);
+          next.delete('newWorkspace');
+          setSearchParams(next, { replace: true });
+        }
+      }
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [workspacesModalOpen]);
+  }, [workspacesModalOpen, createModalOpen, creating, searchParams, setSearchParams]);
 
   useEffect(() => {
     let cancelled = false;
@@ -129,7 +139,7 @@ export function WorkspaceOverviewPage() {
       setActiveWorkspaceId(created.workspace.id);
       setWsName('');
       setWsSlug('');
-      setShowCreateForm(false);
+      setCreateModalOpen(false);
       if (searchParams.has('newWorkspace')) {
         const next = new URLSearchParams(searchParams);
         next.delete('newWorkspace');
@@ -170,30 +180,30 @@ export function WorkspaceOverviewPage() {
     }
   };
 
-  const renderCreateWorkspaceCard = (isOnboarding: boolean) => (
+  const closeCreateModal = () => {
+    if (creating) return;
+    setCreateModalOpen(false);
+    setCreateError('');
+    if (searchParams.has('newWorkspace')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('newWorkspace');
+      setSearchParams(next, { replace: true });
+    }
+  };
+
+  const renderOnboardingCreateCard = () => (
     <section className="rounded-lg border border-line bg-surface p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="tabular-mono text-[11px] font-medium tracking-[0.12em] text-accent uppercase">
-            {isOnboarding ? 'First step' : 'New workspace'}
-          </p>
-          <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink">
-            {isOnboarding ? 'Create your merchant workspace' : 'Add another merchant workspace'}
-          </h2>
-          <p className="mt-1 text-sm text-muted">
-            Every workspace keeps its own team roles, payment links, and Sandbox settings
-            completely isolated.
-          </p>
-        </div>
-        {!isOnboarding && (
-          <button
-            type="button"
-            onClick={() => setShowCreateForm(false)}
-            className="text-xs font-medium text-muted transition-colors hover:text-ink"
-          >
-            Cancel
-          </button>
-        )}
+      <div>
+        <p className="tabular-mono text-[11px] font-medium tracking-[0.12em] text-accent uppercase">
+          First step
+        </p>
+        <h2 className="mt-1 text-lg font-semibold tracking-tight text-ink">
+          Create your merchant workspace
+        </h2>
+        <p className="mt-1 text-sm text-muted">
+          Every workspace keeps its own team roles, payment links, and Sandbox settings
+          completely isolated.
+        </p>
       </div>
 
       {createError && (
@@ -305,16 +315,17 @@ export function WorkspaceOverviewPage() {
               <Building2 size={19} />
             </motion.button>
 
-            {!showCreateForm && (
-              <button
-                type="button"
-                onClick={() => setShowCreateForm(true)}
-                className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:bg-surface-2"
-              >
-                <Plus size={15} className="text-accent" />
-                <span>New workspace</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                setCreateError('');
+                setCreateModalOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:bg-surface-2"
+            >
+              <Plus size={15} className="text-accent" />
+              <span>New workspace</span>
+            </button>
           </div>
         )}
       </MotionItem>
@@ -379,9 +390,9 @@ export function WorkspaceOverviewPage() {
         </MotionItem>
       )}
 
-      {/* Onboarding or Add Workspace Form */}
-      {(!activeMembership || showCreateForm) && (
-        <MotionItem>{renderCreateWorkspaceCard(!activeMembership)}</MotionItem>
+      {/* First-Run Onboarding Form (only when user has zero workspaces) */}
+      {!activeMembership && (
+        <MotionItem>{renderOnboardingCreateCard()}</MotionItem>
       )}
 
       {/* Active Workspace Operational Grid (asymmetric 7/5 layout, not 3 identical cards) */}
@@ -463,9 +474,10 @@ export function WorkspaceOverviewPage() {
                   {activeMembership.roles.map((role) => (
                     <span
                       key={role}
-                      className="rounded-md border border-accent-line bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-accent-line bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent"
                     >
-                      {getRoleLabel(role)}
+                      <RoleIcon role={role} size={13} />
+                      <span>{getRoleLabel(role)}</span>
                     </span>
                   ))}
                 </div>
@@ -559,6 +571,148 @@ export function WorkspaceOverviewPage() {
           </MotionItem>
         </>
       )}
+
+      {/* Add Another Merchant Workspace Modal */}
+      <AnimatePresence>
+        {createModalOpen && activeMembership && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16, ease: FG_EASE }}
+            onClick={closeCreateModal}
+            className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-xs"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="create-workspace-modal-title"
+              initial={{ opacity: 0, y: 12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.98 }}
+              transition={{ duration: 0.18, ease: FG_EASE }}
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-md rounded-lg border border-line-strong bg-surface p-6"
+              style={{ boxShadow: 'var(--float-shadow)' }}
+            >
+              <div className="flex items-center justify-between gap-3 border-b border-line pb-4">
+                <div className="flex items-center gap-2.5">
+                  <Plus size={17} className="shrink-0 text-accent" />
+                  <h2
+                    id="create-workspace-modal-title"
+                    className="text-base font-semibold tracking-tight text-ink"
+                  >
+                    Add another merchant workspace
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  disabled={creating}
+                  onClick={closeCreateModal}
+                  aria-label="Close new workspace dialog"
+                  className="text-muted transition-colors hover:text-ink disabled:opacity-50"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {createError && (
+                <div
+                  role="alert"
+                  className="mt-4 flex items-start gap-2 rounded-md border border-danger-line bg-danger-soft px-3.5 py-2.5 text-xs text-danger"
+                >
+                  <AlertCircle size={15} className="mt-0.5 shrink-0" />
+                  <span>{createError}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleCreateWorkspace} className="mt-4 space-y-4">
+                <div>
+                  <label
+                    htmlFor="modal-ws-name"
+                    className="mb-1.5 block text-xs font-medium text-ink"
+                  >
+                    Business or shop name
+                  </label>
+                  <input
+                    id="modal-ws-name"
+                    type="text"
+                    value={wsName}
+                    onChange={(e) => setWsName(e.target.value)}
+                    placeholder="Saigon Coffee Roasters"
+                    className="w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2.5 text-sm text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="modal-ws-slug"
+                    className="mb-1.5 block text-xs font-medium text-ink"
+                  >
+                    Short handle (optional)
+                  </label>
+                  <input
+                    id="modal-ws-slug"
+                    type="text"
+                    value={wsSlug}
+                    onChange={(e) => setWsSlug(e.target.value)}
+                    placeholder="saigon-coffee"
+                    className="tabular-mono w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2.5 text-sm text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="modal-ws-tz"
+                    className="mb-1.5 block text-xs font-medium text-ink"
+                  >
+                    Timezone
+                  </label>
+                  <input
+                    id="modal-ws-tz"
+                    type="text"
+                    value={wsTimezone}
+                    onChange={(e) => setWsTimezone(e.target.value)}
+                    className="tabular-mono w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2.5 text-sm text-ink focus:border-accent focus:outline-none"
+                  />
+                </div>
+
+                <p className="text-xs text-muted">
+                  Starts in Sandbox mode automatically with you assigned as Owner.
+                </p>
+
+                <div className="flex items-center justify-end gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    disabled={creating}
+                    onClick={closeCreateModal}
+                    className="rounded-md border border-line bg-surface-2 px-4 py-2 text-xs font-medium text-ink transition-colors hover:border-line-strong"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={creating}
+                    className="inline-flex items-center gap-2 rounded-md bg-action px-4 py-2 text-xs font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-60"
+                  >
+                    {creating ? (
+                      <>
+                        <Loader2 size={14} className="animate-spin" />
+                        <span>Creating…</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus size={14} />
+                        <span>Create workspace</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* All Your Workspaces Modal */}
       <AnimatePresence>

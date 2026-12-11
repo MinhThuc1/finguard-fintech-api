@@ -29,6 +29,7 @@ import { useUiStore } from '../store/ui.store';
 import type { EnvironmentMode } from '../types';
 import { BrandMark } from './BrandMark';
 import { FG_EASE, FG_SPRING } from './MotionPrimitives';
+import { RoleIcon } from './RoleIcon';
 import { SignOutConfirmModal } from './SignOutConfirmModal';
 
 export { BrandMark };
@@ -296,13 +297,18 @@ export function AppShell() {
               </button>
 
               {activeMembership && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
+                <div
+                  aria-label="Your workspace roles"
+                  className="mt-2.5 flex flex-wrap items-center gap-2.5 px-1"
+                >
                   {activeMembership.roles.map((role) => (
                     <span
                       key={role}
-                      className="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-muted"
+                      title={getRoleLabel(role)}
+                      aria-label={getRoleLabel(role)}
+                      className="inline-flex items-center text-accent"
                     >
-                      {getRoleLabel(role)}
+                      <RoleIcon role={role} size={15} />
                     </span>
                   ))}
                 </div>

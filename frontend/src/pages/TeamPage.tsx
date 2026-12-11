@@ -16,6 +16,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { FG_EASE, FG_SPRING, MotionItem, MotionPage } from '../components/MotionPrimitives';
+import { RoleIcon } from '../components/RoleIcon';
 import {
   v1FetchMe,
   v1InviteMember,
@@ -470,9 +471,10 @@ export function TeamPage() {
                             {member.roles.map((r) => (
                               <span
                                 key={r}
-                                className="rounded border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink"
+                                className="inline-flex items-center gap-1.5 rounded border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink"
                               >
-                                {getRoleLabel(r)}
+                                <RoleIcon role={r} size={12} className="text-accent" />
+                                <span>{getRoleLabel(r)}</span>
                               </span>
                             ))}
                           </div>
@@ -531,13 +533,14 @@ export function TeamPage() {
                                   onClick={() =>
                                     setEditingRoles((prev) => toggleRoleInList(prev, role))
                                   }
-                                  className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                                     checked
                                       ? 'border-accent-line bg-accent-soft text-accent'
                                       : 'border-line bg-surface text-muted hover:text-ink'
                                   }`}
                                 >
-                                  {getRoleLabel(role)}
+                                  <RoleIcon role={role} size={13} />
+                                  <span>{getRoleLabel(role)}</span>
                                 </button>
                               );
                             })}
@@ -694,8 +697,9 @@ export function TeamPage() {
                             className="mt-0.5 accent-[var(--accent)]"
                           />
                           <div className="min-w-0">
-                            <div className="text-xs font-semibold text-ink">
-                              {getRoleLabel(role)}
+                            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
+                              <RoleIcon role={role} size={13} className="text-accent" />
+                              <span>{getRoleLabel(role)}</span>
                             </div>
                             <div className="text-[11px] text-muted">
                               {getRoleDescription(role)}

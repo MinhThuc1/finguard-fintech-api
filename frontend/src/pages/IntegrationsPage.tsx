@@ -1,6 +1,9 @@
 import {
   AlertCircle,
+  Ban,
+  CheckCircle2,
   ChevronDown,
+  Clock3,
   CreditCard,
   FileText,
   KeyRound,
@@ -333,20 +336,29 @@ export function IntegrationsPage() {
         </MotionItem>
       )}
 
-      {/* Inline Status Counters (no icons, number inline with text) */}
+      {/* Inline Status Counters (number inline with label + bare semantic icons) */}
       <MotionItem className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="flex items-baseline justify-between gap-3 rounded-lg border border-line bg-surface px-5 py-4">
-          <span className="text-xs font-medium text-muted">Enabled</span>
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-5 py-4">
+          <span className="inline-flex items-center gap-2 text-xs font-medium text-muted">
+            <CheckCircle2 size={15} className="shrink-0 text-success" />
+            <span>Enabled</span>
+          </span>
           <span className="tabular-mono text-2xl font-semibold text-success">{enabledCount}</span>
         </div>
-        <div className="flex items-baseline justify-between gap-3 rounded-lg border border-line bg-surface px-5 py-4">
-          <span className="text-xs font-medium text-muted">Needs check</span>
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-5 py-4">
+          <span className="inline-flex items-center gap-2 text-xs font-medium text-muted">
+            <Clock3 size={15} className="shrink-0 text-warning" />
+            <span>Needs check</span>
+          </span>
           <span className="tabular-mono text-2xl font-semibold text-warning">
             {unverifiedCount}
           </span>
         </div>
-        <div className="flex items-baseline justify-between gap-3 rounded-lg border border-line bg-surface px-5 py-4">
-          <span className="text-xs font-medium text-muted">Unavailable</span>
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-5 py-4">
+          <span className="inline-flex items-center gap-2 text-xs font-medium text-muted">
+            <Ban size={15} className="shrink-0 text-muted" />
+            <span>Unavailable</span>
+          </span>
           <span className="tabular-mono text-2xl font-semibold text-muted">{blockedCount}</span>
         </div>
       </MotionItem>
