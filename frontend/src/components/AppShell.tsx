@@ -29,6 +29,7 @@ import { useUiStore } from '../store/ui.store';
 import type { EnvironmentMode } from '../types';
 import { BrandMark } from './BrandMark';
 import { FG_EASE, FG_SPRING } from './MotionPrimitives';
+import { SignOutConfirmModal } from './SignOutConfirmModal';
 
 export { BrandMark };
 
@@ -148,6 +149,7 @@ export function AppShell() {
 
   const [wsDropdownOpen, setWsDropdownOpen] = useState(false);
   const [confirmLiveOpen, setConfirmLiveOpen] = useState(false);
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -199,6 +201,7 @@ export function AppShell() {
     } finally {
       clearSession(false);
       setSigningOut(false);
+      setConfirmSignOutOpen(false);
       showToast('Signed out of FlowGuard');
       navigate('/auth', { replace: true });
     }
@@ -453,7 +456,7 @@ export function AppShell() {
               <ThemeToggleButton bare iconSize={16} />
               <button
                 type="button"
-                onClick={handleSignOut}
+                onClick={() => setConfirmSignOutOpen(true)}
                 disabled={signingOut}
                 title="Sign out"
                 aria-label="Sign out"
@@ -473,7 +476,7 @@ export function AppShell() {
               </div>
               <button
                 type="button"
-                onClick={handleSignOut}
+                onClick={() => setConfirmSignOutOpen(true)}
                 disabled={signingOut}
                 title="Sign out"
                 aria-label="Sign out"
@@ -633,6 +636,15 @@ export function AppShell() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* Sign-Out Warning Dialog */}
+      <SignOutConfirmModal
+        open={confirmSignOutOpen}
+        signingOut={signingOut}
+        userEmail={user.email}
+        onCancel={() => setConfirmSignOutOpen(false)}
+        onConfirm={() => void handleSignOut()}
+      />
     </div>
   );
 }

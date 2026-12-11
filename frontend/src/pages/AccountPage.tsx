@@ -13,6 +13,7 @@ import { type FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ThemeToggleButton } from '../components/AppShell';
 import { MotionItem, MotionPage } from '../components/MotionPrimitives';
+import { SignOutConfirmModal } from '../components/SignOutConfirmModal';
 import { changeAccountPassword, v1Logout } from '../lib/flowguard-api';
 import { getRoleLabel, toFriendlyErrorMessage } from '../lib/flowguard-domain';
 import { formatDateTime } from '../lib/format';
@@ -34,6 +35,7 @@ export function AccountPage() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [passwordError, setPasswordError] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState('');
+  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   if (!user) return null;
@@ -96,6 +98,7 @@ export function AccountPage() {
     } finally {
       clearSession(false);
       setSigningOut(false);
+      setConfirmSignOutOpen(false);
       showToast('Signed out of FlowGuard');
       navigate('/auth', { replace: true });
     }
@@ -301,7 +304,7 @@ export function AccountPage() {
             <button
               type="button"
               disabled={signingOut}
-              onClick={() => void handleSignOut()}
+              onClick={() => setConfirmSignOutOpen(true)}
               className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md border border-danger-line bg-danger-soft px-4 py-2.5 text-xs font-semibold text-danger transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               {signingOut ? <Loader2 size={14} className="animate-spin" /> : <LogOut size={14} />}
@@ -310,6 +313,14 @@ export function AccountPage() {
           </section>
         </MotionItem>
       </div>
+
+      <SignOutConfirmModal
+        open={confirmSignOutOpen}
+        signingOut={signingOut}
+        userEmail={user.email}
+        onCancel={() => setConfirmSignOutOpen(false)}
+        onConfirm={() => void handleSignOut()}
+      />
     </MotionPage>
   );
 }
