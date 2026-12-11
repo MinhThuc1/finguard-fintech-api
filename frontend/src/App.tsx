@@ -4,18 +4,17 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell, GlobalToast } from './components/AppShell';
 import { BrandSplash } from './components/BrandMark';
 import ClickSpark from './components/react-bits/ClickSpark';
-import { apiClient } from './lib/api-client';
-import { ActivityPage } from './pages/ActivityPage';
+import { v1FetchMe } from './lib/flowguard-api';
+import { AccountPage } from './pages/AccountPage';
 import { AuthPage } from './pages/AuthPage';
-import { MyQrPage } from './pages/MyQrPage';
-import { ScanQrPage } from './pages/ScanQrPage';
-import { SecurityPage } from './pages/SecurityPage';
-import { TopUpPage } from './pages/TopUpPage';
-import { TransferPage } from './pages/TransferPage';
-import { WalletHomePage } from './pages/WalletHomePage';
+import { CheckoutResultPage } from './pages/CheckoutResultPage';
+import { CollectionsPage } from './pages/CollectionsPage';
+import { IntegrationsPage } from './pages/IntegrationsPage';
+import { PublicCheckoutPage } from './pages/PublicCheckoutPage';
+import { TeamPage } from './pages/TeamPage';
+import { WorkspaceOverviewPage } from './pages/WorkspaceOverviewPage';
 import { useAuthStore } from './store/auth.store';
 import { useUiStore } from './store/ui.store';
-import type { AuthUser } from './types';
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const accessToken = useAuthStore((s) => s.accessToken);
@@ -64,10 +63,9 @@ export default function App() {
     }
 
     let cancelled = false;
-    apiClient
-      .get<{ user: AuthUser }>('/auth/me')
-      .then(({ data }) => {
-        if (!cancelled) setUser(data.user);
+    v1FetchMe()
+      .then((profile) => {
+        if (!cancelled) setUser(profile);
       })
       .catch(() => {
         if (!cancelled) clearSession(true);
@@ -98,6 +96,11 @@ export default function App() {
         shape="line"
       >
         <Routes>
+          {/* Public Customer Checkout Routes (no auth required) */}
+          <Route path="/checkout/result" element={<CheckoutResultPage />} />
+          <Route path="/checkout/:token" element={<PublicCheckoutPage />} />
+
+          {/* Public Auth Routes */}
           <Route
             path="/auth"
             element={
@@ -123,6 +126,7 @@ export default function App() {
             }
           />
 
+          {/* Protected FlowGuard Workspace Routes */}
           <Route
             element={
               <AuthGuard>
@@ -130,14 +134,11 @@ export default function App() {
               </AuthGuard>
             }
           >
-            <Route path="/" element={<WalletHomePage />} />
-            <Route path="/top-up" element={<TopUpPage />} />
-            <Route path="/transfer" element={<TransferPage />} />
-            <Route path="/qr/scan" element={<ScanQrPage />} />
-            <Route path="/qr/receive" element={<MyQrPage />} />
-            <Route path="/activity" element={<ActivityPage />} />
-            <Route path="/me" element={<SecurityPage />} />
-            <Route path="/security" element={<SecurityPage />} />
+            <Route path="/" element={<WorkspaceOverviewPage />} />
+            <Route path="/collections" element={<CollectionsPage />} />
+            <Route path="/team" element={<TeamPage />} />
+            <Route path="/integrations" element={<IntegrationsPage />} />
+            <Route path="/account" element={<AccountPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />
