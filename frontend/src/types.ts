@@ -93,6 +93,7 @@ export interface V1RegisterPayload {
   userId: string;
   email: string;
   status: string;
+  emailDelivery?: 'smtp' | 'console-dev' | 'smtp-error';
   message: string;
   devVerificationToken?: string;
 }

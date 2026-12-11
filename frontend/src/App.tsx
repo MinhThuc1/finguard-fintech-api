@@ -137,6 +137,14 @@ export default function App() {
               </PublicOnlyGuard>
             }
           />
+          <Route
+            path="/verify-email"
+            element={
+              <PublicOnlyGuard>
+                <AuthPage defaultMode="login" />
+              </PublicOnlyGuard>
+            }
+          />
 
           {/* Protected FlowGuard Workspace Routes */}
           <Route
