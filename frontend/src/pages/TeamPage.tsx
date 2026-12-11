@@ -530,17 +530,17 @@ export function TeamPage() {
                                 <button
                                   key={role}
                                   type="button"
-                                  onClick={() =>
-                                    setEditingRoles((prev) => toggleRoleInList(prev, role))
-                                  }
-                                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                                  onClick={() => {
+                                    setEditingRoles((prev) => toggleRoleInList(prev, role));
+                                    if (memberActionError) setMemberActionError('');
+                                  }}
+                                  className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                                     checked
                                       ? 'border-accent-line bg-accent-soft text-accent'
                                       : 'border-line bg-surface text-muted hover:text-ink'
                                   }`}
                                 >
-                                  <RoleIcon role={role} size={13} />
-                                  <span>{getRoleLabel(role)}</span>
+                                  {getRoleLabel(role)}
                                 </button>
                               );
                             })}
@@ -668,7 +668,13 @@ export function TeamPage() {
                     id="invite-email"
                     type="email"
                     value={inviteEmail}
-                    onChange={(e) => setInviteEmail(e.target.value)}
+                    onFocus={() => {
+                      if (inviteError) setInviteError('');
+                    }}
+                    onChange={(e) => {
+                      setInviteEmail(e.target.value);
+                      if (inviteError) setInviteError('');
+                    }}
                     placeholder="finance@company.example"
                     className="w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2 text-sm text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none"
                   />
@@ -691,15 +697,18 @@ export function TeamPage() {
                           <input
                             type="checkbox"
                             checked={checked}
-                            onChange={() =>
-                              setInviteRoles((prev) => toggleRoleInList(prev, role))
-                            }
+                            onFocus={() => {
+                              if (inviteError) setInviteError('');
+                            }}
+                            onChange={() => {
+                              setInviteRoles((prev) => toggleRoleInList(prev, role));
+                              if (inviteError) setInviteError('');
+                            }}
                             className="mt-0.5 accent-[var(--accent)]"
                           />
                           <div className="min-w-0">
-                            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink">
-                              <RoleIcon role={role} size={13} className="text-accent" />
-                              <span>{getRoleLabel(role)}</span>
+                            <div className="text-xs font-semibold text-ink">
+                              {getRoleLabel(role)}
                             </div>
                             <div className="text-[11px] text-muted">
                               {getRoleDescription(role)}
@@ -843,7 +852,13 @@ export function TeamPage() {
                     <select
                       id="pending-ws-select"
                       value={redeemWorkspaceId}
-                      onChange={(e) => setRedeemWorkspaceId(e.target.value)}
+                      onFocus={() => {
+                        if (redeemError) setRedeemError('');
+                      }}
+                      onChange={(e) => {
+                        setRedeemWorkspaceId(e.target.value);
+                        if (redeemError) setRedeemError('');
+                      }}
                       className="w-full rounded-md border border-line bg-[var(--input-bg)] px-3 py-2 text-xs text-ink focus:border-accent focus:outline-none"
                     >
                       <option value="">Choose a pending workspace…</option>
@@ -867,7 +882,13 @@ export function TeamPage() {
                     id="redeem-ws-id"
                     type="text"
                     value={redeemWorkspaceId}
-                    onChange={(e) => setRedeemWorkspaceId(e.target.value)}
+                    onFocus={() => {
+                      if (redeemError) setRedeemError('');
+                    }}
+                    onChange={(e) => {
+                      setRedeemWorkspaceId(e.target.value);
+                      if (redeemError) setRedeemError('');
+                    }}
                     placeholder="Workspace reference from your invite"
                     className="tabular-mono w-full rounded-md border border-line bg-[var(--input-bg)] px-3 py-2 text-xs text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none"
                   />
@@ -884,7 +905,13 @@ export function TeamPage() {
                     id="redeem-token"
                     type="text"
                     value={redeemToken}
-                    onChange={(e) => setRedeemToken(e.target.value)}
+                    onFocus={() => {
+                      if (redeemError) setRedeemError('');
+                    }}
+                    onChange={(e) => {
+                      setRedeemToken(e.target.value);
+                      if (redeemError) setRedeemError('');
+                    }}
                     placeholder="Paste single-use invitation code"
                     className="tabular-mono w-full rounded-md border border-line bg-[var(--input-bg)] px-3 py-2 text-xs text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none"
                   />

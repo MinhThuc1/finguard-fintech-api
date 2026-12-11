@@ -41,6 +41,7 @@ export function ChangePasswordModal({
   const [showRepeat, setShowRepeat] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [showRepeatMismatch, setShowRepeatMismatch] = useState(false);
 
   const strength = useMemo(() => evaluatePasswordStrength(newPassword), [newPassword]);
   const hasRepeat = repeatPassword.length > 0;
@@ -54,6 +55,7 @@ export function ChangePasswordModal({
     setShowNew(false);
     setShowRepeat(false);
     setError('');
+    setShowRepeatMismatch(false);
   };
 
   useEffect(() => {
@@ -89,6 +91,7 @@ export function ChangePasswordModal({
       return;
     }
     if (repeatPassword !== newPassword) {
+      setShowRepeatMismatch(true);
       setError('Repeated new password does not match.');
       return;
     }
@@ -202,7 +205,13 @@ export function ChangePasswordModal({
                     autoComplete="current-password"
                     maxLength={72}
                     value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    onFocus={() => {
+                      if (error) setError('');
+                    }}
+                    onChange={(e) => {
+                      setCurrentPassword(e.target.value);
+                      if (error) setError('');
+                    }}
                     disabled={saving}
                     placeholder="Enter current password"
                     className="w-full rounded-md border border-line bg-[var(--input-bg)] py-2.5 pr-10 pl-3.5 text-sm text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none"
@@ -234,7 +243,15 @@ export function ChangePasswordModal({
                     minLength={8}
                     maxLength={72}
                     value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
+                    onFocus={() => {
+                      if (error) setError('');
+                      setShowRepeatMismatch(false);
+                    }}
+                    onChange={(e) => {
+                      setNewPassword(e.target.value);
+                      if (error) setError('');
+                      setShowRepeatMismatch(false);
+                    }}
                     disabled={saving}
                     placeholder="Choose a strong new password"
                     className="w-full rounded-md border border-line bg-[var(--input-bg)] py-2.5 pr-10 pl-3.5 text-sm text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none"
@@ -285,20 +302,15 @@ export function ChangePasswordModal({
                   >
                     Repeat new password
                   </label>
-                  {hasRepeat && (
-                    <span
-                      className={`inline-flex items-center gap-1 text-[11px] font-medium ${
-                        passwordsMatch ? 'text-success' : 'text-danger'
-                      }`}
-                    >
-                      {passwordsMatch ? (
-                        <>
-                          <CheckCircle2 size={12} />
-                          <span>Matches</span>
-                        </>
-                      ) : (
-                        <span>Does not match</span>
-                      )}
+                  {hasRepeat && passwordsMatch && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-success">
+                      <CheckCircle2 size={12} />
+                      <span>Matches</span>
+                    </span>
+                  )}
+                  {hasRepeat && !passwordsMatch && showRepeatMismatch && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-danger">
+                      <span>Does not match</span>
                     </span>
                   )}
                 </div>
@@ -310,11 +322,24 @@ export function ChangePasswordModal({
                     minLength={8}
                     maxLength={72}
                     value={repeatPassword}
-                    onChange={(e) => setRepeatPassword(e.target.value)}
+                    onFocus={() => {
+                      if (error) setError('');
+                      setShowRepeatMismatch(false);
+                    }}
+                    onBlur={() => {
+                      if (repeatPassword.length > 0 && repeatPassword !== newPassword) {
+                        setShowRepeatMismatch(true);
+                      }
+                    }}
+                    onChange={(e) => {
+                      setRepeatPassword(e.target.value);
+                      if (error) setError('');
+                      setShowRepeatMismatch(false);
+                    }}
                     disabled={saving}
                     placeholder="Re-enter your new password"
                     className={`w-full rounded-md border bg-[var(--input-bg)] py-2.5 pr-10 pl-3.5 text-sm text-ink placeholder:text-muted-subtle focus:outline-none ${
-                      hasRepeat && !passwordsMatch
+                      hasRepeat && !passwordsMatch && showRepeatMismatch
                         ? 'border-danger focus:border-danger'
                         : 'border-line focus:border-accent'
                     }`}

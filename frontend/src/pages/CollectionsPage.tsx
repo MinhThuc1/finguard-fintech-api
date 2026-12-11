@@ -396,7 +396,13 @@ export function CollectionsPage() {
             <input
               type="text"
               value={lookupId}
-              onChange={(e) => setLookupId(e.target.value)}
+              onFocus={() => {
+                if (lookupError) setLookupError('');
+              }}
+              onChange={(e) => {
+                setLookupId(e.target.value);
+                if (lookupError) setLookupError('');
+              }}
               placeholder="Paste payment request reference"
               className="tabular-mono min-w-0 flex-1 rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2 text-xs text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none"
             />
@@ -746,7 +752,13 @@ export function CollectionsPage() {
                     type="text"
                     inputMode="numeric"
                     value={amountInput}
-                    onChange={(e) => setAmountInput(e.target.value.replace(/[^\d]/g, ''))}
+                    onFocus={() => {
+                      if (createError) setCreateError('');
+                    }}
+                    onChange={(e) => {
+                      setAmountInput(e.target.value.replace(/[^\d]/g, ''));
+                      if (createError) setCreateError('');
+                    }}
                     placeholder="100000"
                     className="tabular-mono w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2.5 text-sm text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none"
                   />
@@ -755,7 +767,10 @@ export function CollectionsPage() {
                       <button
                         key={preset}
                         type="button"
-                        onClick={() => setAmountInput(preset)}
+                        onClick={() => {
+                          setAmountInput(preset);
+                          if (createError) setCreateError('');
+                        }}
                         className={`tabular-mono rounded border px-2 py-1 text-[11px] transition-colors ${
                           amountInput === preset
                             ? 'border-accent-line bg-accent-soft text-accent'
@@ -780,7 +795,13 @@ export function CollectionsPage() {
                     type="text"
                     maxLength={140}
                     value={description}
-                    onChange={(e) => setDescription(e.target.value)}
+                    onFocus={() => {
+                      if (createError) setCreateError('');
+                    }}
+                    onChange={(e) => {
+                      setDescription(e.target.value);
+                      if (createError) setCreateError('');
+                    }}
                     placeholder="Order #1042 — Specialty coffee pack"
                     className="w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2 text-sm text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none"
                   />
@@ -796,7 +817,10 @@ export function CollectionsPage() {
                           key={r}
                           type="button"
                           disabled={!policy.selectable}
-                          onClick={() => setRail(r)}
+                          onClick={() => {
+                            setRail(r);
+                            if (createError) setCreateError('');
+                          }}
                           className={`flex w-full flex-col rounded-md border px-3.5 py-2.5 text-left transition-colors ${
                             !policy.selectable
                               ? 'cursor-not-allowed border-line bg-surface-2 opacity-55'

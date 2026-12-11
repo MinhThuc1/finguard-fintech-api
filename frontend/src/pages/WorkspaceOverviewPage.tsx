@@ -225,7 +225,13 @@ export function WorkspaceOverviewPage() {
             id="ws-name"
             type="text"
             value={wsName}
-            onChange={(e) => setWsName(e.target.value)}
+            onFocus={() => {
+              if (createError) setCreateError('');
+            }}
+            onChange={(e) => {
+              setWsName(e.target.value);
+              if (createError) setCreateError('');
+            }}
             placeholder="Saigon Coffee Roasters"
             className="w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2.5 text-sm text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none"
           />
@@ -238,7 +244,13 @@ export function WorkspaceOverviewPage() {
             id="ws-slug"
             type="text"
             value={wsSlug}
-            onChange={(e) => setWsSlug(e.target.value)}
+            onFocus={() => {
+              if (createError) setCreateError('');
+            }}
+            onChange={(e) => {
+              setWsSlug(e.target.value);
+              if (createError) setCreateError('');
+            }}
             placeholder="saigon-coffee"
             className="tabular-mono w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2.5 text-sm text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none"
           />
@@ -251,7 +263,13 @@ export function WorkspaceOverviewPage() {
             id="ws-tz"
             type="text"
             value={wsTimezone}
-            onChange={(e) => setWsTimezone(e.target.value)}
+            onFocus={() => {
+              if (createError) setCreateError('');
+            }}
+            onChange={(e) => {
+              setWsTimezone(e.target.value);
+              if (createError) setCreateError('');
+            }}
             className="tabular-mono w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2.5 text-sm text-ink focus:border-accent focus:outline-none"
           />
         </div>
@@ -360,12 +378,16 @@ export function WorkspaceOverviewPage() {
                     <input
                       type="text"
                       value={inviteTokens[invite.workspaceId] ?? ''}
-                      onChange={(e) =>
+                      onFocus={() => {
+                        if (redeemError) setRedeemError('');
+                      }}
+                      onChange={(e) => {
                         setInviteTokens((prev) => ({
                           ...prev,
                           [invite.workspaceId]: e.target.value,
-                        }))
-                      }
+                        }));
+                        if (redeemError) setRedeemError('');
+                      }}
                       placeholder="Paste invitation code"
                       className="tabular-mono rounded-md border border-line bg-[var(--input-bg)] px-3 py-2 text-xs text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none sm:w-64"
                     />
@@ -638,7 +660,13 @@ export function WorkspaceOverviewPage() {
                     id="modal-ws-name"
                     type="text"
                     value={wsName}
-                    onChange={(e) => setWsName(e.target.value)}
+                    onFocus={() => {
+                      if (createError) setCreateError('');
+                    }}
+                    onChange={(e) => {
+                      setWsName(e.target.value);
+                      if (createError) setCreateError('');
+                    }}
                     placeholder="Saigon Coffee Roasters"
                     className="w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2.5 text-sm text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none"
                   />
@@ -655,7 +683,13 @@ export function WorkspaceOverviewPage() {
                     id="modal-ws-slug"
                     type="text"
                     value={wsSlug}
-                    onChange={(e) => setWsSlug(e.target.value)}
+                    onFocus={() => {
+                      if (createError) setCreateError('');
+                    }}
+                    onChange={(e) => {
+                      setWsSlug(e.target.value);
+                      if (createError) setCreateError('');
+                    }}
                     placeholder="saigon-coffee"
                     className="tabular-mono w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2.5 text-sm text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none"
                   />
@@ -672,7 +706,13 @@ export function WorkspaceOverviewPage() {
                     id="modal-ws-tz"
                     type="text"
                     value={wsTimezone}
-                    onChange={(e) => setWsTimezone(e.target.value)}
+                    onFocus={() => {
+                      if (createError) setCreateError('');
+                    }}
+                    onChange={(e) => {
+                      setWsTimezone(e.target.value);
+                      if (createError) setCreateError('');
+                    }}
                     className="tabular-mono w-full rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2.5 text-sm text-ink focus:border-accent focus:outline-none"
                   />
                 </div>

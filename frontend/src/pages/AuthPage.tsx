@@ -476,7 +476,13 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
                         <span className="font-medium text-accent">Test code</span>
                         <button
                           type="button"
-                          onClick={() => setVerificationToken(devTokenHint)}
+                          onClick={() => {
+                            setVerificationToken(devTokenHint);
+                            if (fieldErrors.token) {
+                              setFieldErrors((p) => ({ ...p, token: undefined }));
+                            }
+                            if (formError) setFormError('');
+                          }}
                           className="font-semibold text-accent underline"
                         >
                           Fill
@@ -505,11 +511,18 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
                       placeholder="Paste verification code"
                       value={verificationToken}
                       aria-invalid={Boolean(fieldErrors.token)}
+                      onFocus={() => {
+                        if (fieldErrors.token) {
+                          setFieldErrors((p) => ({ ...p, token: undefined }));
+                        }
+                        if (formError) setFormError('');
+                      }}
                       onChange={(e) => {
                         setVerificationToken(e.target.value);
                         if (fieldErrors.token) {
                           setFieldErrors((p) => ({ ...p, token: undefined }));
                         }
+                        if (formError) setFormError('');
                       }}
                       disabled={submitting}
                       className={`tabular-mono min-h-11 w-full rounded-xl border bg-bg/55 px-3.5 text-xs text-ink placeholder:text-muted backdrop-blur-md transition outline-none focus:bg-bg/80 focus:ring-3 ${
@@ -622,11 +635,18 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
                             placeholder="Alex Vu"
                             value={fullName}
                             aria-invalid={Boolean(fieldErrors.fullName)}
+                            onFocus={() => {
+                              if (fieldErrors.fullName) {
+                                setFieldErrors((p) => ({ ...p, fullName: undefined }));
+                              }
+                              if (formError) setFormError('');
+                            }}
                             onChange={(e) => {
                               setFullName(e.target.value);
                               if (fieldErrors.fullName) {
                                 setFieldErrors((p) => ({ ...p, fullName: undefined }));
                               }
+                              if (formError) setFormError('');
                             }}
                             disabled={submitting}
                             required
@@ -670,12 +690,20 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
                       placeholder="you@company.example"
                       value={email}
                       aria-invalid={Boolean(fieldErrors.email)}
+                      onFocus={() => {
+                        if (fieldErrors.email) {
+                          setFieldErrors((p) => ({ ...p, email: undefined }));
+                          setIsConflictError(false);
+                        }
+                        if (formError) setFormError('');
+                      }}
                       onChange={(e) => {
                         setEmail(e.target.value);
                         if (fieldErrors.email) {
                           setFieldErrors((p) => ({ ...p, email: undefined }));
                           setIsConflictError(false);
                         }
+                        if (formError) setFormError('');
                       }}
                       disabled={submitting}
                       required
@@ -712,11 +740,18 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
                         placeholder="Enter your password"
                         value={password}
                         aria-invalid={Boolean(fieldErrors.password)}
+                        onFocus={() => {
+                          if (fieldErrors.password) {
+                            setFieldErrors((p) => ({ ...p, password: undefined }));
+                          }
+                          if (formError) setFormError('');
+                        }}
                         onChange={(e) => {
                           setPassword(e.target.value);
                           if (fieldErrors.password) {
                             setFieldErrors((p) => ({ ...p, password: undefined }));
                           }
+                          if (formError) setFormError('');
                         }}
                         disabled={submitting}
                         required

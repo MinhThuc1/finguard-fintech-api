@@ -22,14 +22,12 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { v1Logout } from '../lib/flowguard-api';
-import { getRoleLabel } from '../lib/flowguard-domain';
 import { getInitials } from '../lib/format';
 import { useAuthStore } from '../store/auth.store';
 import { useUiStore } from '../store/ui.store';
 import type { EnvironmentMode } from '../types';
 import { BrandMark } from './BrandMark';
 import { FG_EASE, FG_SPRING } from './MotionPrimitives';
-import { RoleIcon } from './RoleIcon';
 import { SignOutConfirmModal } from './SignOutConfirmModal';
 
 export { BrandMark };
@@ -295,24 +293,6 @@ export function AppShell() {
                   }`}
                 />
               </button>
-
-              {activeMembership && (
-                <div
-                  aria-label="Your workspace roles"
-                  className="mt-2.5 flex flex-wrap items-center gap-2.5 px-1"
-                >
-                  {activeMembership.roles.map((role) => (
-                    <span
-                      key={role}
-                      title={getRoleLabel(role)}
-                      aria-label={getRoleLabel(role)}
-                      className="inline-flex items-center text-accent"
-                    >
-                      <RoleIcon role={role} size={15} />
-                    </span>
-                  ))}
-                </div>
-              )}
 
               <AnimatePresence>
                 {wsDropdownOpen && (
