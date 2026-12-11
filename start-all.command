@@ -44,6 +44,10 @@ if [ ! -f ".env" ] && [ -f ".env.example" ]; then
   cp ".env.example" ".env"
 fi
 
+if [ ! -f "backend/.env" ] && [ -f ".env" ]; then
+  cp ".env" "backend/.env"
+fi
+
 if [ ! -f "frontend/.env" ] && [ -f "frontend/.env.example" ]; then
   echo "[1/6] Creating frontend/.env from frontend/.env.example..."
   cp "frontend/.env.example" "frontend/.env"
@@ -65,9 +69,9 @@ for i in $(seq 1 30); do
   fi
 done
 
-if [ ! -d "node_modules" ]; then
+if [ ! -d "backend/node_modules" ]; then
   echo "[4/6] Installing backend dependencies..."
-  npm install
+  npm --prefix backend install
 else
   echo "[4/6] Backend dependencies already installed."
 fi

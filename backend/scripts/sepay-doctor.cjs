@@ -55,6 +55,7 @@ async function fetchJson(url, token) {
 
 async function main() {
   loadEnvFile(path.resolve(process.cwd(), '.env'));
+  loadEnvFile(path.resolve(process.cwd(), '../.env'));
 
   const mode = (process.env.SEPAY_PAYMENT_MODE || 'static_qr').trim().toLowerCase();
   const baseUrl = (

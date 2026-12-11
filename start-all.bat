@@ -40,6 +40,12 @@ if not exist ".env" (
   )
 )
 
+if not exist "backend\.env" (
+  if exist ".env" (
+    copy /Y ".env" "backend\.env" >nul
+  )
+)
+
 if not exist "frontend\.env" (
   if exist "frontend\.env.example" (
     echo [1/6] Creating frontend\.env from frontend\.env.example...
@@ -70,9 +76,9 @@ timeout /t 1 /nobreak >nul
 goto wait_pg
 
 :pg_ready
-if not exist "node_modules" (
+if not exist "backend\node_modules" (
   echo [4/6] Installing backend dependencies...
-  call npm install || (pause & exit /b 1)
+  call npm --prefix backend install || (pause & exit /b 1)
 ) else (
   echo [4/6] Backend dependencies already installed.
 )
