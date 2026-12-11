@@ -6,13 +6,13 @@ import {
   CreditCard,
   FlaskConical,
   LayoutGrid,
-  LogOut,
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
   PlugZap,
   Plus,
   Radio,
+  Settings,
   Sun,
   User,
   Users,
@@ -21,14 +21,14 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { v1Logout } from '../lib/flowguard-api';
 import { getInitials } from '../lib/format';
 import { useAuthStore } from '../store/auth.store';
 import { useUiStore } from '../store/ui.store';
 import type { EnvironmentMode } from '../types';
 import { BrandMark } from './BrandMark';
+import { ChangePasswordModal } from './ChangePasswordModal';
 import { FG_EASE, FG_SPRING } from './MotionPrimitives';
-import { SignOutConfirmModal } from './SignOutConfirmModal';
+import { SettingsModal } from './SettingsModal';
 
 export { BrandMark };
 
@@ -132,12 +132,10 @@ const NAV_ITEMS = [
 
 export function AppShell() {
   const user = useAuthStore((s) => s.user);
-  const refreshToken = useAuthStore((s) => s.refreshToken);
   const activeWorkspaceId = useAuthStore((s) => s.activeWorkspaceId);
   const environmentMode = useAuthStore((s) => s.environmentMode);
   const setActiveWorkspaceId = useAuthStore((s) => s.setActiveWorkspaceId);
   const setEnvironmentMode = useAuthStore((s) => s.setEnvironmentMode);
-  const clearSession = useAuthStore((s) => s.clearSession);
 
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebarCollapsed = useUiStore((s) => s.toggleSidebarCollapsed);
@@ -148,8 +146,8 @@ export function AppShell() {
 
   const [wsDropdownOpen, setWsDropdownOpen] = useState(false);
   const [confirmLiveOpen, setConfirmLiveOpen] = useState(false);
-  const [confirmSignOutOpen, setConfirmSignOutOpen] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -188,22 +186,14 @@ export function AppShell() {
     showToast('Switched to Live mode');
   };
 
-  const handleSignOut = async () => {
-    if (signingOut) return;
-    setSigningOut(true);
-    try {
-      if (refreshToken) {
-        await v1Logout(refreshToken);
-      }
-    } catch {
-      // Clear local session regardless of network outcome
-    } finally {
-      clearSession(false);
-      setSigningOut(false);
-      setConfirmSignOutOpen(false);
-      showToast('Signed out of FlowGuard');
-      navigate('/auth', { replace: true });
-    }
+  const handleOpenChangePassword = () => {
+    setSettingsOpen(false);
+    setChangePasswordOpen(true);
+  };
+
+  const handleBackToSettings = () => {
+    setChangePasswordOpen(false);
+    setSettingsOpen(true);
   };
 
   return (
@@ -434,21 +424,22 @@ export function AppShell() {
           })}
         </nav>
 
-        {/* Bottom User Profile & Sign Out */}
+        {/* Bottom User Profile & Settings */}
         <div className="border-t border-line p-3">
           {sidebarCollapsed ? (
-            <div className="flex flex-col items-center gap-2">
-              <ThemeToggleButton bare iconSize={16} />
-              <button
+            <div className="flex flex-col items-center">
+              <motion.button
                 type="button"
-                onClick={() => setConfirmSignOutOpen(true)}
-                disabled={signingOut}
-                title="Sign out"
-                aria-label="Sign out"
-                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-md text-muted transition-colors hover:bg-[var(--rail-hover)] hover:text-danger"
+                whileHover={{ rotate: 30 }}
+                whileTap={{ scale: 0.92 }}
+                transition={FG_SPRING}
+                onClick={() => setSettingsOpen(true)}
+                title="Settings"
+                aria-label="Settings"
+                className="inline-flex h-10 w-10 items-center justify-center text-muted transition-colors hover:text-ink"
               >
-                <LogOut size={17} />
-              </button>
+                <Settings size={18} />
+              </motion.button>
             </div>
           ) : (
             <div className="flex items-center justify-between gap-2 px-2 py-1">
@@ -459,16 +450,18 @@ export function AppShell() {
                   <div className="truncate text-[11px] text-muted">{user.email}</div>
                 </div>
               </div>
-              <button
+              <motion.button
                 type="button"
-                onClick={() => setConfirmSignOutOpen(true)}
-                disabled={signingOut}
-                title="Sign out"
-                aria-label="Sign out"
-                className="inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-[var(--rail-hover)] hover:text-danger"
+                whileHover={{ rotate: 30 }}
+                whileTap={{ scale: 0.92 }}
+                transition={FG_SPRING}
+                onClick={() => setSettingsOpen(true)}
+                title="Settings"
+                aria-label="Settings"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center text-muted transition-colors hover:text-ink"
               >
-                <LogOut size={15} />
-              </button>
+                <Settings size={17} />
+              </motion.button>
             </div>
           )}
         </div>
@@ -622,13 +615,18 @@ export function AppShell() {
         )}
       </AnimatePresence>
 
-      {/* Sign-Out Warning Dialog */}
-      <SignOutConfirmModal
-        open={confirmSignOutOpen}
-        signingOut={signingOut}
-        userEmail={user.email}
-        onCancel={() => setConfirmSignOutOpen(false)}
-        onConfirm={() => void handleSignOut()}
+      {/* Settings Hub Modal */}
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onOpenChangePassword={handleOpenChangePassword}
+      />
+
+      {/* Change Password Popup Modal */}
+      <ChangePasswordModal
+        open={changePasswordOpen}
+        onClose={() => setChangePasswordOpen(false)}
+        onBack={handleBackToSettings}
       />
     </div>
   );
