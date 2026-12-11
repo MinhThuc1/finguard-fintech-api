@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -20,6 +21,7 @@ import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { throwApiError } from '../common/api-error';
 import { PrismaService } from '../database/prisma.service';
+import { IdentityMailService } from './identity-mail.service';
 import {
   CreateWorkspaceDto,
   InviteMemberDto,
@@ -41,6 +43,7 @@ export class IdentityWorkspaceService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    @Optional() private readonly mailService?: IdentityMailService,
   ) {}
 
   private wrap(data: unknown, environment: EnvironmentMode = EnvironmentMode.SANDBOX) {
@@ -99,6 +102,7 @@ export class IdentityWorkspaceService {
     const tokenHash = this.sha256(rawToken);
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
 
+    const outboxEventId = crypto.randomUUID();
     const user = await this.prisma.$transaction(async (tx) => {
       const created = await tx.user.create({
         data: {
@@ -120,7 +124,7 @@ export class IdentityWorkspaceService {
 
       await tx.identityOutbox.create({
         data: {
-          eventId: crypto.randomUUID(),
+          eventId: outboxEventId,
           userId: created.id,
           eventType: 'IDENTITY_EMAIL_VERIFICATION_REQUESTED',
           payloadJson: {
@@ -134,10 +138,29 @@ export class IdentityWorkspaceService {
       return created;
     });
 
+    const delivery = this.mailService
+      ? await this.mailService.sendVerificationEmail({
+          to: user.email,
+          fullName: user.fullName,
+          token: rawToken,
+          expiresAt,
+        })
+      : { delivered: false, transport: 'console-dev' as const };
+
+    if (delivery.delivered && this.prisma.identityOutbox?.update) {
+      await this.prisma.identityOutbox
+        .update({
+          where: { eventId: outboxEventId },
+          data: { publishedAt: new Date() },
+        })
+        .catch(() => undefined);
+    }
+
     return this.wrap({
       userId: user.id,
       email: user.email,
       status: user.status,
+      emailDelivery: delivery.transport,
       message: 'Registration accepted. Please verify your email.',
       ...(this.isNonProd() ? { devVerificationToken: rawToken } : {}),
     });
@@ -185,7 +208,7 @@ export class IdentityWorkspaceService {
         );
       }
 
-      return tx.user.update({
+      const updatedUser = await tx.user.update({
         where: { id: challenge.userId },
         data: {
           status: UserStatus.ACTIVE,
@@ -199,6 +222,16 @@ export class IdentityWorkspaceService {
           emailVerifiedAt: true,
         },
       });
+
+      if (tx.wallet?.upsert) {
+        await tx.wallet.upsert({
+          where: { userId: updatedUser.id },
+          update: {},
+          create: { userId: updatedUser.id },
+        });
+      }
+
+      return updatedUser;
     });
 
     return this.wrap({ user });
@@ -208,7 +241,7 @@ export class IdentityWorkspaceService {
   async resendVerification(dto: ResendVerificationDto) {
     const user = await this.prisma.user.findUnique({
       where: { email: dto.email },
-      select: { id: true, status: true },
+      select: { id: true, email: true, fullName: true, status: true },
     });
 
     let devToken: string | undefined;
@@ -217,6 +250,7 @@ export class IdentityWorkspaceService {
       const rawToken = crypto.randomBytes(32).toString('hex');
       const tokenHash = this.sha256(rawToken);
       const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      const outboxEventId = crypto.randomUUID();
 
       await this.prisma.$transaction(async (tx) => {
         await tx.identityChallenge.create({
@@ -229,7 +263,7 @@ export class IdentityWorkspaceService {
         });
         await tx.identityOutbox.create({
           data: {
-            eventId: crypto.randomUUID(),
+            eventId: outboxEventId,
             userId: user.id,
             eventType: 'IDENTITY_EMAIL_VERIFICATION_RESENT',
             payloadJson: {
@@ -239,6 +273,24 @@ export class IdentityWorkspaceService {
           },
         });
       });
+
+      const delivery = this.mailService
+        ? await this.mailService.sendVerificationEmail({
+            to: user.email ?? dto.email,
+            fullName: user.fullName ?? 'FinGuard User',
+            token: rawToken,
+            expiresAt,
+          })
+        : { delivered: false, transport: 'console-dev' as const };
+
+      if (delivery.delivered && this.prisma.identityOutbox?.update) {
+        await this.prisma.identityOutbox
+          .update({
+            where: { eventId: outboxEventId },
+            data: { publishedAt: new Date() },
+          })
+          .catch(() => undefined);
+      }
 
       if (this.isNonProd()) {
         devToken = rawToken;

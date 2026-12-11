@@ -219,3 +219,97 @@ test('WorkspaceRoleGuard enforces DB membership and role intersection', async ()
   });
   assert.equal(allowed, true);
 });
+
+test('MF-01 email delivery: register dispatches verification email, marks outbox published, and verifyEmail ensures wallet', async () => {
+  let storedUser = null;
+  let storedChallenge = null;
+  let outboxPublished = false;
+  let walletUpsertedFor = null;
+  let mailedPayload = null;
+
+  const prisma = {
+    user: {
+      findUnique: async () => null,
+    },
+    identityOutbox: {
+      update: async ({ data }) => {
+        if (data.publishedAt instanceof Date) {
+          outboxPublished = true;
+        }
+        return data;
+      },
+    },
+    $transaction: async (fn) => {
+      const tx = {
+        user: {
+          create: async ({ data }) => {
+            storedUser = { id: 'u-mail-1', ...data };
+            return storedUser;
+          },
+          update: async ({ data }) => {
+            storedUser = { ...storedUser, ...data };
+            return storedUser;
+          },
+        },
+        identityChallenge: {
+          create: async ({ data }) => {
+            storedChallenge = { id: 'ch-mail-1', consumedAt: null, attemptCount: 0, ...data };
+            return storedChallenge;
+          },
+          findUnique: async ({ where }) =>
+            storedChallenge && storedChallenge.tokenHash === where.tokenHash
+              ? storedChallenge
+              : null,
+          updateMany: async ({ where, data }) => {
+            if (storedChallenge && storedChallenge.id === where.id && storedChallenge.consumedAt === null) {
+              storedChallenge.consumedAt = data.consumedAt;
+              return { count: 1 };
+            }
+            return { count: 0 };
+          },
+        },
+        identityOutbox: {
+          create: async ({ data }) => data,
+        },
+        wallet: {
+          upsert: async ({ where }) => {
+            walletUpsertedFor = where.userId;
+            return { id: 'wal-1', userId: where.userId };
+          },
+        },
+      };
+      return fn(tx);
+    },
+  };
+
+  const mailService = {
+    sendVerificationEmail: async (params) => {
+      mailedPayload = params;
+      return { delivered: true, transport: 'smtp' };
+    },
+  };
+
+  const service = new IdentityWorkspaceService(
+    prisma,
+    makeJwtService(),
+    makeConfigService({ APP_ENV: 'production' }),
+    mailService,
+  );
+
+  const reg = await service.register({
+    email: 'realmail@flowguard.local',
+    password: 'Password!123',
+    fullName: 'Mail User',
+  });
+
+  assert.equal(reg.data.status, 'PENDING');
+  assert.equal(reg.data.emailDelivery, 'smtp');
+  assert.equal(reg.data.devVerificationToken, undefined);
+  assert.equal(outboxPublished, true);
+  assert.equal(mailedPayload.to, 'realmail@flowguard.local');
+  assert.ok(mailedPayload.token);
+
+  const verified = await service.verifyEmail({ token: mailedPayload.token });
+  assert.equal(verified.data.user.status, 'ACTIVE');
+  assert.equal(walletUpsertedFor, 'u-mail-1');
+});

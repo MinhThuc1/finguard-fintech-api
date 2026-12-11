@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   Loader2,
+  MailCheck,
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
@@ -46,6 +47,18 @@ function parseAuthError(error: unknown): {
       };
     }
     if (status === 401) {
+      const code = error.response?.data?.code;
+      const rawMessage = error.response?.data?.message;
+      if (
+        code === 'ACCOUNT_NOT_ACTIVE' ||
+        (typeof rawMessage === 'string' && rawMessage.toLowerCase().includes('pending'))
+      ) {
+        return {
+          message: 'Your email is not verified yet. Please verify your email before signing in.',
+          field: 'email',
+          isConflict: false,
+        };
+      }
       return {
         message: 'Incorrect email or password.',
         field: 'password',
@@ -96,14 +109,48 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
   const [formError, setFormError] = useState('');
   const [isConflictError, setIsConflictError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [pendingVerificationEmail, setPendingVerificationEmail] = useState<string | null>(null);
+  const [verificationToken, setVerificationToken] = useState('');
+  const [devVerificationToken, setDevVerificationToken] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [verifiedNotice, setVerifiedNotice] = useState(false);
 
   const reasonExpired = searchParams.get('reason') === 'session_expired' || sessionExpiredFlag;
   const reasonPasswordChanged = searchParams.get('reason') === 'password_changed';
+  const urlVerifyToken = searchParams.get('token');
   const returnUrl = getSafeReturnUrl(searchParams.get('returnUrl'));
 
   useEffect(() => {
     setMode(defaultMode);
   }, [defaultMode]);
+
+  useEffect(() => {
+    if (!urlVerifyToken) return;
+    let cancelled = false;
+    setVerifying(true);
+    setFormError('');
+    apiClient
+      .post('/api/v1/auth/verify-email', { token: urlVerifyToken })
+      .then(() => {
+        if (cancelled) return;
+        setVerifiedNotice(true);
+        setPendingVerificationEmail(null);
+        setMode('login');
+        showToast('Email verified! You can sign in now.');
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const parsed = parseAuthError(err);
+        setFormError(parsed.message);
+      })
+      .finally(() => {
+        if (!cancelled) setVerifying(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [urlVerifyToken, showToast]);
 
   const passwordStrength = useMemo(() => {
     const checks = [
@@ -128,12 +175,59 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
   }, [password]);
 
   const switchMode = (nextMode: AuthMode) => {
-    if (submitting) return;
+    if (submitting || verifying) return;
     setMode(nextMode);
     setPassword('');
     setFieldErrors({});
     setFormError('');
     setIsConflictError(false);
+    setPendingVerificationEmail(null);
+  };
+
+  const handleVerifyEmail = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmedToken = verificationToken.trim();
+    if (!trimmedToken) {
+      setFormError('Please enter the verification token from your email.');
+      return;
+    }
+    setVerifying(true);
+    setFormError('');
+    try {
+      await apiClient.post('/api/v1/auth/verify-email', { token: trimmedToken });
+      setPendingVerificationEmail(null);
+      setVerificationToken('');
+      setDevVerificationToken(null);
+      setVerifiedNotice(true);
+      setMode('login');
+      showToast('Email verified! Please sign in.');
+    } catch (requestError) {
+      const parsed = parseAuthError(requestError);
+      setFormError(parsed.message);
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!pendingVerificationEmail || resending) return;
+    setResending(true);
+    setFormError('');
+    try {
+      const { data } = await apiClient.post<{
+        data: { message: string; devVerificationToken?: string };
+      }>('/api/v1/auth/resend-verification', { email: pendingVerificationEmail });
+      if (data?.data?.devVerificationToken) {
+        setDevVerificationToken(data.data.devVerificationToken);
+        setVerificationToken(data.data.devVerificationToken);
+      }
+      showToast('A new verification email has been sent.');
+    } catch (requestError) {
+      const parsed = parseAuthError(requestError);
+      setFormError(parsed.message);
+    } finally {
+      setResending(false);
+    }
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -187,17 +281,43 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
 
     setSubmitting(true);
     try {
-      const endpoint = mode === 'register' ? '/auth/register' : '/auth/login';
-      const payload =
-        mode === 'register'
-          ? { fullName: normalizedName, email: trimmedEmail, password }
-          : { email: trimmedEmail, password };
+      if (mode === 'register') {
+        const { data } = await apiClient.post<{
+          data: {
+            userId: string;
+            email: string;
+            status: string;
+            message: string;
+            devVerificationToken?: string;
+          };
+        }>('/api/v1/auth/register', {
+          fullName: normalizedName,
+          email: trimmedEmail,
+          password,
+        });
 
-      const { data } = await apiClient.post<AuthResponse>(endpoint, payload);
-      setSession(data.accessToken, data.user);
+        const nextEmail = data?.data?.email ?? trimmedEmail;
+        const devToken = data?.data?.devVerificationToken ?? null;
+        setPendingVerificationEmail(nextEmail);
+        setDevVerificationToken(devToken);
+        setVerificationToken(devToken ?? '');
+        setPassword('');
+        showToast('Verification email sent. Please verify your email.');
+        return;
+      }
+
+      const { data } = await apiClient.post<{
+        data: AuthResponse & { refreshToken?: string };
+      }>('/api/v1/auth/login', {
+        email: trimmedEmail,
+        password,
+      });
+
+      const session = data.data;
+      setSession(session.accessToken, session.user);
 
       const profile = await apiClient.get<{ user: AuthUser }>('/auth/me', {
-        headers: { Authorization: `Bearer ${data.accessToken}` },
+        headers: { Authorization: `Bearer ${session.accessToken}` },
       });
       setUser(profile.data.user);
       acknowledgeSessionExpired();
@@ -207,7 +327,7 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
         setSearchParams(searchParams, { replace: true });
       }
 
-      showToast(mode === 'register' ? 'Account and VND wallet created' : 'Signed in to FinGuard');
+      showToast('Signed in to FinGuard');
       navigate(returnUrl, { replace: true });
     } catch (requestError) {
       const parsed = parseAuthError(requestError);
@@ -326,6 +446,18 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
               </div>
             )}
 
+            {verifiedNotice && (
+              <div
+                role="status"
+                className="flex items-start gap-2.5 rounded-xl border border-success-line bg-success-soft px-3.5 py-3 text-xs leading-relaxed text-success backdrop-blur-md"
+              >
+                <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
+                <span>
+                  Your email has been verified. Sign in below to open your wallet.
+                </span>
+              </div>
+            )}
+
             {/* Frosted Segmented Mode Switch Hovering Above Gradient */}
             <div
               role="tablist"
@@ -361,6 +493,83 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
               })}
             </div>
 
+            {pendingVerificationEmail ? (
+              <form onSubmit={handleVerifyEmail} className="flex flex-col gap-4 rounded-2xl border border-line-strong bg-bg/55 p-4 backdrop-blur-md">
+                <div className="flex items-start gap-3">
+                  <MailCheck size={20} className="mt-0.5 shrink-0 text-accent" />
+                  <div className="text-xs leading-relaxed text-ink/85">
+                    <p className="m-0 font-semibold text-ink">Verify your email address</p>
+                    <p className="mt-1 mb-0">
+                      We queued a verification email for{' '}
+                      <span className="font-medium text-ink">{pendingVerificationEmail}</span>.
+                      Open the link in your inbox or paste the token below.
+                    </p>
+                  </div>
+                </div>
+
+                {devVerificationToken && (
+                  <p className="m-0 rounded-lg border border-line bg-surface/60 px-3 py-2 text-[11px] text-ink/80">
+                    Dev mode token auto-filled (configure SMTP_HOST in .env to send real emails).
+                  </p>
+                )}
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="verify-token" className="text-[13px] font-medium text-ink/85">
+                    Verification Token
+                  </label>
+                  <input
+                    id="verify-token"
+                    name="token"
+                    type="text"
+                    placeholder="Paste verification token"
+                    value={verificationToken}
+                    onChange={(e) => setVerificationToken(e.target.value)}
+                    disabled={verifying}
+                    required
+                    className="min-h-11 w-full rounded-xl border border-line-strong bg-bg/65 px-3.5 text-sm text-ink placeholder:text-muted outline-none focus:border-accent focus:ring-3 focus:ring-accent-soft"
+                  />
+                </div>
+
+                {formError && (
+                  <p role="alert" className="m-0 text-xs font-medium text-danger">
+                    {formError}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={verifying}
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-action px-4 text-sm font-semibold text-action-ink shadow-md transition-colors hover:bg-action-hover disabled:opacity-60"
+                >
+                  {verifying ? (
+                    <>
+                      <Loader2 size={16} className="animate-spin" />
+                      <span>Verifying…</span>
+                    </>
+                  ) : (
+                    <span>Verify Email</span>
+                  )}
+                </button>
+
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={handleResendVerification}
+                    disabled={resending}
+                    className="font-medium text-accent hover:underline disabled:opacity-60"
+                  >
+                    {resending ? 'Sending…' : 'Resend verification email'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchMode('login')}
+                    className="text-ink/70 hover:text-ink"
+                  >
+                    Back to Sign In
+                  </button>
+                </div>
+              </form>
+            ) : (
             <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
               <AnimatePresence initial={false}>
                 {mode === 'register' && (
@@ -570,6 +779,7 @@ export function AuthPage({ defaultMode = 'login' }: { defaultMode?: AuthMode }) 
                 )}
               </motion.button>
             </form>
+            )}
           </main>
         </div>
       </div>
