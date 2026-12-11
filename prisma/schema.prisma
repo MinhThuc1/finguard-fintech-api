@@ -87,6 +87,8 @@ model Payment {
   provider        String        @default("SEPAY")
   providerOrderId String?       @unique
   vaNumber        String?
+  bankName        String?
+  accountName     String?
   qrCodeUrl       String?
   expiresAt       DateTime?
   paidAt          DateTime?

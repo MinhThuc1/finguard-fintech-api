@@ -21,6 +21,7 @@
     "test:unit": "npm run build && node --test test/wallet-payments.unit.cjs test/admin-test-support.unit.cjs",
     "test:auth": "npm run build && node test/auth-flow.cjs",
     "test:wallet-payments": "npm run build && node test/wallet-payments-flow.cjs",
+    "sepay:doctor": "node scripts/sepay-doctor.cjs",
     "frontend:dev": "npm --prefix frontend run dev",
     "frontend:build": "npm --prefix frontend run build",
     "db:generate": "prisma generate",

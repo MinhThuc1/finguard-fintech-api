@@ -34,7 +34,7 @@ export class SepayWebhookController {
   async handleSepayWebhook(@Req() req: RawBodyRequest<Request>) {
     const body =
       req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
-    await this.paymentsService.handleSepayWebhook(req.headers, req.rawBody, body);
-    return { success: true };
+    const result = await this.paymentsService.handleSepayWebhook(req.headers, req.rawBody, body);
+    return { success: true, ...result };
   }
 }

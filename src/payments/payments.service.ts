@@ -163,6 +163,8 @@ export class PaymentsService {
         data: {
           providerOrderId: provisioned.providerOrderId,
           vaNumber: provisioned.vaNumber,
+          bankName: provisioned.bankName,
+          accountName: provisioned.accountName,
           qrCodeUrl: provisioned.qrCodeUrl,
         },
       });
@@ -524,8 +526,8 @@ export class PaymentsService {
       status: payment.status,
       provider: payment.provider,
       vaNumber: payment.vaNumber,
-      bankName: metadata.bankName,
-      accountName: metadata.accountName,
+      bankName: payment.bankName ?? metadata.bankName,
+      accountName: payment.accountName ?? metadata.accountName,
       qrCodeUrl: payment.qrCodeUrl,
       expiresAt: payment.expiresAt?.toISOString() ?? null,
       paidAt: payment.paidAt?.toISOString() ?? null,
