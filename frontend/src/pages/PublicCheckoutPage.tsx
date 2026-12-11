@@ -108,7 +108,11 @@ export function PublicCheckoutPage() {
   const countdown = details ? formatCountdown(details.expiresAt, nowMs) : '';
   const isLocallyExpired = countdown === 'Expired';
   const effectiveStatus =
-    details && isLocallyExpired && (details.status === 'READY' || details.status === 'CREATED')
+    details &&
+    isLocallyExpired &&
+    (details.status === 'READY' ||
+      details.status === 'CREATED' ||
+      details.status === 'AWAITING_CONFIRMATION')
       ? 'EXPIRED'
       : details?.status ?? null;
 
@@ -243,6 +247,16 @@ export function PublicCheckoutPage() {
                   <div className="mt-2 text-sm font-semibold text-danger">Payment link expired</div>
                   <p className="mt-1 text-xs text-muted">
                     Ask the merchant to send you a fresh checkout link.
+                  </p>
+                </div>
+              ) : effectiveStatus === 'FAILED' ? (
+                <div className="rounded-md border border-danger-line bg-danger-soft p-4 text-center">
+                  <XCircle size={24} className="mx-auto text-danger" />
+                  <div className="mt-2 text-sm font-semibold text-danger">
+                    Payment did not complete
+                  </div>
+                  <p className="mt-1 text-xs text-muted">
+                    This payment attempt failed. Ask the merchant for a new checkout link.
                   </p>
                 </div>
               ) : (

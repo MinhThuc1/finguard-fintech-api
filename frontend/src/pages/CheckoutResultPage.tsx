@@ -33,21 +33,29 @@ export function CheckoutResultPage() {
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState('');
   const [timedOut, setTimedOut] = useState(false);
+  const [notFound, setNotFound] = useState(false);
   const pollCountRef = useRef(0);
 
   const checkOnce = useCallback(async () => {
-    if (!token) return null;
+    if (!token) return { details: null as PublicCheckoutDetails | null, fatalNotFound: false };
     setChecking(true);
     setError('');
     try {
       const latest = await fetchPublicCheckoutStatus(token);
       setDetails(latest);
-      return latest;
+      setNotFound(false);
+      return { details: latest, fatalNotFound: false };
     } catch (err) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (status === 404) {
+        setNotFound(true);
+        setError('This checkout link could not be found. Ask the merchant for a valid link.');
+        return { details: null as PublicCheckoutDetails | null, fatalNotFound: true };
+      }
       setError(
         toFriendlyErrorMessage(err, 'Could not verify payment status right now. Try again shortly.'),
       );
-      return null;
+      return { details: null as PublicCheckoutDetails | null, fatalNotFound: false };
     } finally {
       setLoading(false);
       setChecking(false);
@@ -64,10 +72,11 @@ export function CheckoutResultPage() {
     let timerId: number | null = null;
     pollCountRef.current = 0;
     setTimedOut(false);
+    setNotFound(false);
 
     const runPoll = async () => {
-      const latest = await checkOnce();
-      if (cancelled) return;
+      const { details: latest, fatalNotFound } = await checkOnce();
+      if (cancelled || fatalNotFound) return;
 
       const isTerminal =
         latest?.status === 'CONFIRMED' ||
@@ -115,12 +124,16 @@ export function CheckoutResultPage() {
 
       <main className="mx-auto flex w-full max-w-[540px] flex-1 flex-col justify-center px-5 py-6">
         <div className="rounded-lg border border-line bg-surface p-6 sm:p-8">
-          {!token ? (
+          {!token || notFound ? (
             <div className="space-y-3 py-6 text-center">
               <AlertCircle size={28} className="mx-auto text-danger" />
-              <h1 className="text-lg font-semibold text-ink">Payment link is incomplete</h1>
+              <h1 className="text-lg font-semibold text-ink">
+                {notFound ? 'Payment link not found' : 'Payment link is incomplete'}
+              </h1>
               <p className="text-sm text-muted">
-                We need your checkout link reference to verify payment status.
+                {notFound
+                  ? error
+                  : 'We need your checkout link reference to verify payment status.'}
               </p>
             </div>
           ) : loading ? (

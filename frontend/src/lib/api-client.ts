@@ -63,11 +63,17 @@ apiClient.interceptors.response.use(
     const originalConfig = error.config as RetryableRequestConfig | undefined;
     const url = originalConfig?.url ?? '';
 
+    const isPasswordCheckFail =
+      url.includes('/auth/password') &&
+      (error.response?.data?.code === 'INVALID_CREDENTIALS' ||
+        error.response?.data?.errorCode === 'INVALID_CREDENTIALS');
+
     if (
       error.response?.status === 401 &&
       originalConfig &&
       !originalConfig._retry &&
-      !isPublicRoute(url)
+      !isPublicRoute(url) &&
+      !isPasswordCheckFail
     ) {
       const hasRefresh = Boolean(useAuthStore.getState().refreshToken);
       if (hasRefresh) {

@@ -47,8 +47,13 @@ export function AccountPage() {
       setPasswordError('Enter your current password.');
       return;
     }
-    if (newPassword.length < 8) {
-      setPasswordError('New password must be at least 8 characters.');
+    if (
+      newPassword.length < 8 ||
+      !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/.test(newPassword)
+    ) {
+      setPasswordError(
+        'New password must be at least 8 characters and include uppercase, lowercase, a number, and a symbol.',
+      );
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -66,9 +71,15 @@ export function AccountPage() {
       setPasswordSuccess('Your password has been updated.');
       showToast('Password updated');
     } catch (err) {
-      setPasswordError(
-        toFriendlyErrorMessage(err, 'Could not update your password right now. Please try again.'),
-      );
+      const code = (err as { response?: { data?: { code?: string; errorCode?: string } } })
+        ?.response?.data;
+      if (code?.code === 'INVALID_CREDENTIALS' || code?.errorCode === 'INVALID_CREDENTIALS') {
+        setPasswordError('Your current password is incorrect.');
+      } else {
+        setPasswordError(
+          toFriendlyErrorMessage(err, 'Could not update your password right now. Please try again.'),
+        );
+      }
     } finally {
       setSavingPassword(false);
     }

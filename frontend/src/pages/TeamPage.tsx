@@ -79,15 +79,20 @@ export function TeamPage() {
   const pendingInvites = user?.memberships.filter((m) => m.status === 'INVITED') ?? [];
   const perms = getRolePermissions(activeMembership?.roles ?? [], user?.role);
 
+  const paramWs = searchParams.get('inviteWorkspace') ?? '';
+  const paramToken = searchParams.get('inviteToken') ?? '';
+  const firstPendingWsId = pendingInvites[0]?.workspaceId ?? '';
+
   useEffect(() => {
-    const paramWs = searchParams.get('inviteWorkspace');
-    const paramToken = searchParams.get('inviteToken');
     if (paramWs) setRedeemWorkspaceId(paramWs);
     if (paramToken) setRedeemToken(paramToken);
-    if (!paramWs && !redeemWorkspaceId && pendingInvites[0]) {
-      setRedeemWorkspaceId(pendingInvites[0].workspaceId);
+  }, [paramWs, paramToken]);
+
+  useEffect(() => {
+    if (!paramWs && firstPendingWsId) {
+      setRedeemWorkspaceId((prev) => prev || firstPendingWsId);
     }
-  }, [searchParams, pendingInvites, redeemWorkspaceId]);
+  }, [paramWs, firstPendingWsId]);
 
   const loadMembers = useCallback(async () => {
     if (!activeWorkspaceId || !perms.canViewTeam) {
@@ -166,8 +171,19 @@ export function TeamPage() {
       await v1UpdateMember(activeWorkspaceId, memberId, { roles: editingRoles });
       setEditingMemberId(null);
       showToast('Member roles updated');
-      const [refreshedUser] = await Promise.all([v1FetchMe(), loadMembers()]);
+      const refreshedUser = await v1FetchMe();
       setUser(refreshedUser);
+      const refreshedMembership = refreshedUser.memberships.find(
+        (m) => m.status === 'ACTIVE' && m.workspaceId === activeWorkspaceId,
+      );
+      if (
+        refreshedMembership?.roles.includes('OWNER') ||
+        refreshedMembership?.roles.includes('AUDITOR')
+      ) {
+        await loadMembers();
+      } else {
+        setMembers([]);
+      }
     } catch (err) {
       setMemberActionError(
         toFriendlyErrorMessage(err, 'Could not update member roles right now.'),
@@ -185,8 +201,19 @@ export function TeamPage() {
       await v1UpdateMember(activeWorkspaceId, memberId, { status: 'REVOKED' });
       setConfirmRevokeId(null);
       showToast('Member access revoked');
-      const [refreshedUser] = await Promise.all([v1FetchMe(), loadMembers()]);
+      const refreshedUser = await v1FetchMe();
       setUser(refreshedUser);
+      const stillCanView = refreshedUser.memberships.some(
+        (m) =>
+          m.status === 'ACTIVE' &&
+          m.workspaceId === activeWorkspaceId &&
+          (m.roles.includes('OWNER') || m.roles.includes('AUDITOR')),
+      );
+      if (stillCanView) {
+        await loadMembers();
+      } else {
+        setMembers([]);
+      }
     } catch (err) {
       setMemberActionError(
         toFriendlyErrorMessage(err, 'Could not revoke this member right now.'),
@@ -482,7 +509,7 @@ export function TeamPage() {
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleRevokeMember(member.id)}
-                                className="inline-flex items-center gap-1 rounded bg-danger px-3 py-1 font-semibold text-white disabled:opacity-60"
+                                className="inline-flex items-center gap-1 rounded border border-danger bg-surface px-3 py-1 font-semibold text-danger disabled:opacity-60"
                               >
                                 {isBusy && <Loader2 size={12} className="animate-spin" />}
                                 <span>Confirm revoke</span>

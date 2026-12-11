@@ -193,6 +193,7 @@ export function CollectionsPage() {
     event.preventDefault();
     setCreateError('');
     const digitsOnly = amountInput.replace(/[^\d]/g, '');
+    const normalizedAmount = digitsOnly ? BigInt(digitsOnly).toString() : '0';
     if (!digitsOnly || BigInt(digitsOnly) <= 0n) {
       setCreateError('Enter a positive whole-number amount in VND.');
       return;
@@ -209,7 +210,7 @@ export function CollectionsPage() {
       const { intent } = await createGatewayPaymentIntent(activeWorkspaceId, environmentMode, {
         orderId: crypto.randomUUID(),
         rail,
-        amountVnd: digitsOnly,
+        amountVnd: normalizedAmount,
         description: description.trim() || undefined,
         idempotencyKey: crypto.randomUUID(),
       });
@@ -774,7 +775,7 @@ export function CollectionsPage() {
                             type="button"
                             disabled={cancellingIntent}
                             onClick={() => void handleCancelIntent()}
-                            className="inline-flex items-center gap-1.5 rounded bg-danger px-3 py-1.5 font-semibold text-white disabled:opacity-60"
+                            className="inline-flex items-center gap-1.5 rounded border border-danger bg-surface px-3 py-1.5 font-semibold text-danger disabled:opacity-60"
                           >
                             {cancellingIntent && <Loader2 size={12} className="animate-spin" />}
                             <span>Confirm cancel</span>

@@ -41,8 +41,20 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
 function PublicOnlyGuard({ children }: { children: React.ReactNode }) {
   const accessToken = useAuthStore((s) => s.accessToken);
   const user = useAuthStore((s) => s.user);
+  const location = useLocation();
 
   if (accessToken && user) {
+    const params = new URLSearchParams(location.search);
+    const inviteWorkspace = params.get('inviteWorkspace');
+    const inviteToken = params.get('inviteToken');
+    if (inviteWorkspace && inviteToken) {
+      return (
+        <Navigate
+          to={`/team?inviteWorkspace=${encodeURIComponent(inviteWorkspace)}&inviteToken=${encodeURIComponent(inviteToken)}`}
+          replace
+        />
+      );
+    }
     return <Navigate to="/" replace />;
   }
 
