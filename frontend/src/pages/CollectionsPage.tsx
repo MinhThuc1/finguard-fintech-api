@@ -10,11 +10,13 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
+  X,
   XCircle,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { MotionItem, MotionPage } from '../components/MotionPrimitives';
+import { FG_EASE, MotionItem, MotionPage } from '../components/MotionPrimitives';
 import {
   cancelGatewayPaymentIntent,
   createGatewayPaymentIntent,
@@ -74,7 +76,8 @@ export function CollectionsPage() {
   const [recentIntents, setRecentIntents] = useState<ScopedIntentRecord[]>([]);
   const [selectedIntent, setSelectedIntent] = useState<ScopedIntentRecord | null>(null);
 
-  // Create form state
+  // Create modal state
+  const [createModalOpen, setCreateModalOpen] = useState(false);
   const [amountInput, setAmountInput] = useState('100000');
   const [description, setDescription] = useState('');
   const [rail, setRail] = useState<PaymentRail>('PG_BANK_TRANSFER');
@@ -125,6 +128,17 @@ export function CollectionsPage() {
     setDetailError('');
     setConfirmCancel(false);
   }, [activeWorkspaceId, environmentMode]);
+
+  useEffect(() => {
+    if (!createModalOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !creating) {
+        setCreateModalOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [createModalOpen, creating]);
 
   const railPolicies = useMemo(
     () =>
@@ -217,6 +231,7 @@ export function CollectionsPage() {
       persistAndSelect(toScopedRecord(intent));
       setDescription('');
       setConfirmCancel(false);
+      setCreateModalOpen(false);
       showToast(`Payment request ${intent.invoiceNumber} created`);
     } catch (err) {
       setCreateError(
@@ -339,7 +354,8 @@ export function CollectionsPage() {
   };
 
   return (
-    <MotionPage className="space-y-6">
+    <MotionPage className="space-y-5">
+      {/* Header + New Payment Request modal button */}
       <MotionItem className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="tabular-mono text-[11px] font-medium tracking-[0.12em] text-muted-subtle uppercase">
@@ -352,22 +368,362 @@ export function CollectionsPage() {
             Create hosted SePay payment requests and share expiring customer checkout links.
           </p>
         </div>
+
+        {perms.canCreateIntent && (
+          <button
+            type="button"
+            onClick={() => {
+              setCreateError('');
+              setCreateModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 rounded-md bg-action px-4 py-2 text-xs font-semibold text-action-ink transition-colors hover:bg-action-hover"
+          >
+            <Plus size={15} />
+            <span>New payment request</span>
+          </button>
+        )}
       </MotionItem>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left Column: Create Form + Recent Scoped List (5 cols) */}
-        <MotionItem className="space-y-5 lg:col-span-5">
-          {perms.canCreateIntent && (
-            <section className="rounded-lg border border-line bg-surface p-5">
-              <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-                <Plus size={16} className="text-accent" />
-                <span>New payment request</span>
+      {/* Row 1: Find Request by Reference (before request listing) */}
+      <MotionItem>
+        <section className="rounded-lg border border-line bg-surface p-5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+            <Search size={14} className="text-accent" />
+            <span>Find request by reference</span>
+          </div>
+          {lookupError && <p className="mt-2 text-xs text-danger">{lookupError}</p>}
+          <form onSubmit={handleLookupSubmit} className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <input
+              type="text"
+              value={lookupId}
+              onChange={(e) => setLookupId(e.target.value)}
+              placeholder="Paste payment request reference"
+              className="tabular-mono min-w-0 flex-1 rounded-md border border-line bg-[var(--input-bg)] px-3.5 py-2 text-xs text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={lookingUp}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md border border-line-strong bg-surface-2 px-4 py-2 text-xs font-medium text-ink hover:bg-surface-3 disabled:opacity-60"
+            >
+              {lookingUp ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}
+              <span>Find</span>
+            </button>
+          </form>
+        </section>
+      </MotionItem>
+
+      {/* Row 2: Request Listing */}
+      <MotionItem>
+        <section className="rounded-lg border border-line bg-surface">
+          <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
+            <span className="text-xs font-semibold text-ink">
+              Recent in {environmentMode === 'LIVE' ? 'Live' : 'Sandbox'} ({recentIntents.length})
+            </span>
+          </div>
+          {recentIntents.length === 0 ? (
+            <div className="px-5 py-6 text-xs text-muted">
+              No payment requests recorded in this workspace and mode yet.
+            </div>
+          ) : (
+            <div className="divide-y divide-line">
+              {recentIntents.map((item) => {
+                const badge = getIntentStatusPresentation(item.status);
+                const isSelected = selectedIntent?.id === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => void handleSelectIntent(item)}
+                    className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
+                      isSelected ? 'bg-[var(--rail-active)]' : 'hover:bg-[var(--rail-hover)]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="tabular-mono truncate text-xs font-semibold text-ink">
+                        {item.invoiceNumber}
+                      </div>
+                      <div className="mt-0.5 truncate text-[11px] text-muted">
+                        {item.description || getPaymentRailLabel(item.rail)}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="tabular-mono text-xs font-semibold text-ink">
+                        {formatVnd(item.amountVnd)}
+                      </div>
+                      <div
+                        className={`mt-0.5 text-[10px] font-medium ${
+                          badge.tone === 'success'
+                            ? 'text-success'
+                            : badge.tone === 'warning'
+                              ? 'text-warning'
+                              : badge.tone === 'danger'
+                                ? 'text-danger'
+                                : 'text-muted'
+                        }`}
+                      >
+                        {badge.label}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </MotionItem>
+
+      {/* Row 3: Selected Request Detail */}
+      <MotionItem>
+        {!selectedIntent ? (
+          <div className="flex min-h-[220px] flex-col items-center justify-center rounded-lg border border-line bg-surface p-8 text-center">
+            <CreditCard size={26} className="text-muted-subtle" />
+            <h2 className="mt-3 text-base font-semibold text-ink">No payment request selected</h2>
+            <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted">
+              Click New payment request above or find an existing reference to generate a customer
+              checkout link and track payment confirmation.
+            </p>
+          </div>
+        ) : (
+          <section className="rounded-lg border border-line bg-surface p-6">
+            {(() => {
+              const badge = getIntentStatusPresentation(selectedIntent.status);
+              const canIssueLink = perms.canCreateIntent && selectedIntent.status === 'READY';
+              const canCancel =
+                perms.canManageIntent &&
+                selectedIntent.status !== 'CONFIRMED' &&
+                selectedIntent.status !== 'CANCELLED';
+
+              return (
+                <div className="space-y-6">
+                  <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-5">
+                    <div>
+                      <div className="text-xs text-muted">Invoice number</div>
+                      <h2 className="tabular-mono mt-0.5 text-lg font-semibold text-ink">
+                        {selectedIntent.invoiceNumber}
+                      </h2>
+                      <div className="tabular-mono mt-2 text-3xl font-semibold tracking-tight text-ink">
+                        {formatVnd(selectedIntent.amountVnd)}
+                      </div>
+                    </div>
+
+                    <span
+                      className={`rounded border px-2.5 py-1 text-xs font-semibold ${
+                        badge.tone === 'success'
+                          ? 'border-success-line bg-success-soft text-success'
+                          : badge.tone === 'warning'
+                            ? 'border-warning-line bg-warning-soft text-warning'
+                            : badge.tone === 'danger'
+                              ? 'border-danger-line bg-danger-soft text-danger'
+                              : 'border-line bg-surface-2 text-muted'
+                      }`}
+                    >
+                      {badge.label}
+                    </span>
+                  </div>
+
+                  {detailError && (
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-md border border-danger-line bg-danger-soft px-3.5 py-2.5 text-xs text-danger"
+                    >
+                      <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                      <span>{detailError}</span>
+                    </div>
+                  )}
+
+                  <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                    <div className="rounded-md border border-line bg-bg p-3.5">
+                      <dt className="text-muted">Checkout method</dt>
+                      <dd className="mt-1 font-semibold text-ink">
+                        {getPaymentRailLabel(selectedIntent.rail)}
+                      </dd>
+                    </div>
+                    <div className="rounded-md border border-line bg-bg p-3.5">
+                      <dt className="text-muted">Expires at</dt>
+                      <dd className="tabular-mono mt-1 font-medium text-ink">
+                        {formatDateTime(selectedIntent.expiresAt)}
+                      </dd>
+                    </div>
+                    <div className="rounded-md border border-line bg-bg p-3.5 sm:col-span-2">
+                      <dt className="text-muted">Description</dt>
+                      <dd className="mt-1 text-ink">
+                        {selectedIntent.description || 'No note attached'}
+                      </dd>
+                    </div>
+                    <div className="rounded-md border border-line bg-bg p-3.5 sm:col-span-2">
+                      <dt className="text-muted">Request reference</dt>
+                      <dd className="tabular-mono mt-1 break-all text-muted-subtle">
+                        {selectedIntent.id}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {/* Customer Checkout Link Block */}
+                  <div className="rounded-md border border-line bg-bg p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+                        <Link2 size={15} className="text-accent" />
+                        <span>Customer checkout link</span>
+                      </div>
+                      {canIssueLink && (
+                        <button
+                          type="button"
+                          disabled={issuingLink}
+                          onClick={() => void handleIssueCheckoutLink()}
+                          className="inline-flex items-center gap-1.5 rounded-md bg-action px-3 py-1.5 text-xs font-semibold text-action-ink hover:bg-action-hover disabled:opacity-60"
+                        >
+                          {issuingLink ? (
+                            <Loader2 size={13} className="animate-spin" />
+                          ) : (
+                            <Link2 size={13} />
+                          )}
+                          <span>
+                            {selectedIntent.checkoutUrl ? 'Issue fresh link' : 'Generate link'}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+
+                    {selectedIntent.checkoutUrl ? (
+                      <div className="mt-3 space-y-2.5">
+                        <div className="tabular-mono break-all rounded border border-line bg-surface px-3 py-2 text-[11px] text-ink">
+                          {selectedIntent.checkoutUrl}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void copyCheckoutUrl(selectedIntent.checkoutUrl!)}
+                            className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2"
+                          >
+                            {copiedLink ? <Check size={13} /> : <Copy size={13} />}
+                            <span>Copy link</span>
+                          </button>
+                          <a
+                            href={selectedIntent.checkoutUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 rounded-md border border-accent-line bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent hover:opacity-90"
+                          >
+                            <span>Open checkout page</span>
+                            <ExternalLink size={13} />
+                          </a>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-xs text-muted">
+                        {canIssueLink
+                          ? 'Generate a single-order expiring link to share with your customer.'
+                          : 'Checkout links can only be generated while a request is ready to pay.'}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Finance / Owner Actions */}
+                  {perms.canManageIntent && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                      <button
+                        type="button"
+                        disabled={refreshingIntent}
+                        onClick={() => void handleRefreshIntent()}
+                        className="inline-flex items-center gap-2 rounded-md border border-line-strong bg-surface-2 px-3.5 py-2 text-xs font-medium text-ink hover:bg-surface-3 disabled:opacity-60"
+                      >
+                        <RefreshCw size={14} className={refreshingIntent ? 'animate-spin' : ''} />
+                        <span>Refresh status from SePay</span>
+                      </button>
+
+                      {canCancel && !confirmCancel && (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCancel(true)}
+                          className="inline-flex items-center gap-1.5 rounded-md border border-danger-line bg-danger-soft px-3.5 py-2 text-xs font-medium text-danger hover:opacity-90"
+                        >
+                          <XCircle size={14} />
+                          <span>Cancel request</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {confirmCancel && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-danger-line bg-danger-soft px-4 py-3 text-xs text-danger">
+                      <span>Cancel this unpaid payment request? This cannot be undone.</span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmCancel(false)}
+                          className="rounded border border-line bg-surface px-3 py-1.5 text-ink"
+                        >
+                          Keep open
+                        </button>
+                        <button
+                          type="button"
+                          disabled={cancellingIntent}
+                          onClick={() => void handleCancelIntent()}
+                          className="inline-flex items-center gap-1.5 rounded border border-danger bg-surface px-3 py-1.5 font-semibold text-danger disabled:opacity-60"
+                        >
+                          {cancellingIntent && <Loader2 size={12} className="animate-spin" />}
+                          <span>Confirm cancel</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </section>
+        )}
+      </MotionItem>
+
+      {/* New Payment Request Pop-Up Modal */}
+      <AnimatePresence>
+        {createModalOpen && perms.canCreateIntent && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16, ease: FG_EASE }}
+            onClick={() => {
+              if (!creating) setCreateModalOpen(false);
+            }}
+            className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-xs"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="new-payment-modal-title"
+              initial={{ opacity: 0, y: 12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.98 }}
+              transition={{ duration: 0.18, ease: FG_EASE }}
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[90svh] w-full max-w-md overflow-y-auto rounded-lg border border-line-strong bg-surface p-6"
+              style={{ boxShadow: 'var(--float-shadow)' }}
+            >
+              <div className="flex items-center justify-between gap-3 border-b border-line pb-4">
+                <div className="flex items-center gap-2.5">
+                  <Plus size={17} className="shrink-0 text-accent" />
+                  <h2
+                    id="new-payment-modal-title"
+                    className="text-base font-semibold tracking-tight text-ink"
+                  >
+                    New payment request
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  disabled={creating}
+                  onClick={() => setCreateModalOpen(false)}
+                  aria-label="Close new payment request dialog"
+                  className="text-muted transition-colors hover:text-ink disabled:opacity-50"
+                >
+                  <X size={18} />
+                </button>
               </div>
 
               {createError && (
                 <div
                   role="alert"
-                  className="mt-3 flex items-start gap-2 rounded-md border border-danger-line bg-danger-soft px-3 py-2.5 text-xs text-danger"
+                  className="mt-4 flex items-start gap-2 rounded-md border border-danger-line bg-danger-soft px-3 py-2.5 text-xs text-danger"
                 >
                   <AlertCircle size={14} className="mt-0.5 shrink-0" />
                   <span>{createError}</span>
@@ -476,320 +832,38 @@ export function CollectionsPage() {
                   </div>
                 </div>
 
-                <button
-                  type="submit"
-                  disabled={creating}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-action px-4 py-2.5 text-sm font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-60"
-                >
-                  {creating ? (
-                    <>
-                      <Loader2 size={15} className="animate-spin" />
-                      <span>Creating request…</span>
-                    </>
-                  ) : (
-                    <>
-                      <CreditCard size={15} />
-                      <span>Create payment request</span>
-                    </>
-                  )}
-                </button>
+                <div className="flex items-center justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    disabled={creating}
+                    onClick={() => setCreateModalOpen(false)}
+                    className="rounded-md border border-line bg-surface-2 px-4 py-2 text-xs font-medium text-ink transition-colors hover:border-line-strong"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={creating}
+                    className="inline-flex items-center justify-center gap-2 rounded-md bg-action px-4 py-2 text-xs font-semibold text-action-ink transition-colors hover:bg-action-hover disabled:opacity-60"
+                  >
+                    {creating ? (
+                      <>
+                        <Loader2 size={14} className="animate-spin" />
+                        <span>Creating…</span>
+                      </>
+                    ) : (
+                      <>
+                        <CreditCard size={14} />
+                        <span>Create request</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </form>
-            </section>
-          )}
-
-          {/* Lookup Existing Request */}
-          <section className="rounded-lg border border-line bg-surface p-5">
-            <div className="flex items-center gap-2 text-xs font-semibold text-ink">
-              <Search size={14} className="text-accent" />
-              <span>Find request by reference</span>
-            </div>
-            {lookupError && <p className="mt-2 text-xs text-danger">{lookupError}</p>}
-            <form onSubmit={handleLookupSubmit} className="mt-3 flex gap-2">
-              <input
-                type="text"
-                value={lookupId}
-                onChange={(e) => setLookupId(e.target.value)}
-                placeholder="Paste payment request reference"
-                className="tabular-mono min-w-0 flex-1 rounded-md border border-line bg-[var(--input-bg)] px-3 py-2 text-xs text-ink placeholder:text-muted-subtle focus:border-accent focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={lookingUp}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-xs font-medium text-ink hover:bg-surface-3 disabled:opacity-60"
-              >
-                {lookingUp ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}
-                <span>Find</span>
-              </button>
-            </form>
-          </section>
-
-          {/* Recent Scoped Requests */}
-          <section className="rounded-lg border border-line bg-surface">
-            <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
-              <span className="text-xs font-semibold text-ink">
-                Recent in {environmentMode === 'LIVE' ? 'Live' : 'Sandbox'} ({recentIntents.length})
-              </span>
-            </div>
-            {recentIntents.length === 0 ? (
-              <div className="px-5 py-6 text-xs text-muted">
-                No payment requests recorded in this workspace and mode yet.
-              </div>
-            ) : (
-              <div className="divide-y divide-line">
-                {recentIntents.map((item) => {
-                  const badge = getIntentStatusPresentation(item.status);
-                  const isSelected = selectedIntent?.id === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => void handleSelectIntent(item)}
-                      className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
-                        isSelected ? 'bg-[var(--rail-active)]' : 'hover:bg-[var(--rail-hover)]'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="tabular-mono truncate text-xs font-semibold text-ink">
-                          {item.invoiceNumber}
-                        </div>
-                        <div className="mt-0.5 truncate text-[11px] text-muted">
-                          {item.description || getPaymentRailLabel(item.rail)}
-                        </div>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <div className="tabular-mono text-xs font-semibold text-ink">
-                          {formatVnd(item.amountVnd)}
-                        </div>
-                        <div
-                          className={`mt-0.5 text-[10px] font-medium ${
-                            badge.tone === 'success'
-                              ? 'text-success'
-                              : badge.tone === 'warning'
-                                ? 'text-warning'
-                                : badge.tone === 'danger'
-                                  ? 'text-danger'
-                                  : 'text-muted'
-                          }`}
-                        >
-                          {badge.label}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </MotionItem>
-
-        {/* Right Column: Selected Request Detail & Checkout Link (7 cols) */}
-        <MotionItem className="lg:col-span-7">
-          {!selectedIntent ? (
-            <div className="flex min-h-[320px] flex-col items-center justify-center rounded-lg border border-line bg-surface p-8 text-center">
-              <CreditCard size={28} className="text-muted-subtle" />
-              <h2 className="mt-3 text-base font-semibold text-ink">
-                No payment request selected
-              </h2>
-              <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted">
-                Create a payment request on the left or look up an existing reference to generate a
-                customer checkout link and check payment confirmation.
-              </p>
-            </div>
-          ) : (
-            <section className="rounded-lg border border-line bg-surface p-6">
-              {(() => {
-                const badge = getIntentStatusPresentation(selectedIntent.status);
-                const canIssueLink =
-                  perms.canCreateIntent && selectedIntent.status === 'READY';
-                const canCancel =
-                  perms.canManageIntent &&
-                  selectedIntent.status !== 'CONFIRMED' &&
-                  selectedIntent.status !== 'CANCELLED';
-
-                return (
-                  <div className="space-y-6">
-                    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-5">
-                      <div>
-                        <div className="text-xs text-muted">Invoice number</div>
-                        <h2 className="tabular-mono mt-0.5 text-lg font-semibold text-ink">
-                          {selectedIntent.invoiceNumber}
-                        </h2>
-                        <div className="tabular-mono mt-2 text-3xl font-semibold tracking-tight text-ink">
-                          {formatVnd(selectedIntent.amountVnd)}
-                        </div>
-                      </div>
-
-                      <span
-                        className={`rounded border px-2.5 py-1 text-xs font-semibold ${
-                          badge.tone === 'success'
-                            ? 'border-success-line bg-success-soft text-success'
-                            : badge.tone === 'warning'
-                              ? 'border-warning-line bg-warning-soft text-warning'
-                              : badge.tone === 'danger'
-                                ? 'border-danger-line bg-danger-soft text-danger'
-                                : 'border-line bg-surface-2 text-muted'
-                        }`}
-                      >
-                        {badge.label}
-                      </span>
-                    </div>
-
-                    {detailError && (
-                      <div
-                        role="alert"
-                        className="flex items-start gap-2 rounded-md border border-danger-line bg-danger-soft px-3.5 py-2.5 text-xs text-danger"
-                      >
-                        <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                        <span>{detailError}</span>
-                      </div>
-                    )}
-
-                    <dl className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-                      <div className="rounded-md border border-line bg-bg p-3.5">
-                        <dt className="text-muted">Checkout method</dt>
-                        <dd className="mt-1 font-semibold text-ink">
-                          {getPaymentRailLabel(selectedIntent.rail)}
-                        </dd>
-                      </div>
-                      <div className="rounded-md border border-line bg-bg p-3.5">
-                        <dt className="text-muted">Expires at</dt>
-                        <dd className="tabular-mono mt-1 font-medium text-ink">
-                          {formatDateTime(selectedIntent.expiresAt)}
-                        </dd>
-                      </div>
-                      <div className="rounded-md border border-line bg-bg p-3.5 sm:col-span-2">
-                        <dt className="text-muted">Description</dt>
-                        <dd className="mt-1 text-ink">
-                          {selectedIntent.description || 'No note attached'}
-                        </dd>
-                      </div>
-                      <div className="rounded-md border border-line bg-bg p-3.5 sm:col-span-2">
-                        <dt className="text-muted">Request reference</dt>
-                        <dd className="tabular-mono mt-1 break-all text-muted-subtle">
-                          {selectedIntent.id}
-                        </dd>
-                      </div>
-                    </dl>
-
-                    {/* Customer Checkout Link Block */}
-                    <div className="rounded-md border border-line bg-bg p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 text-xs font-semibold text-ink">
-                          <Link2 size={15} className="text-accent" />
-                          <span>Customer checkout link</span>
-                        </div>
-                        {canIssueLink && (
-                          <button
-                            type="button"
-                            disabled={issuingLink}
-                            onClick={() => void handleIssueCheckoutLink()}
-                            className="inline-flex items-center gap-1.5 rounded-md bg-action px-3 py-1.5 text-xs font-semibold text-action-ink hover:bg-action-hover disabled:opacity-60"
-                          >
-                            {issuingLink ? (
-                              <Loader2 size={13} className="animate-spin" />
-                            ) : (
-                              <Link2 size={13} />
-                            )}
-                            <span>
-                              {selectedIntent.checkoutUrl ? 'Issue fresh link' : 'Generate link'}
-                            </span>
-                          </button>
-                        )}
-                      </div>
-
-                      {selectedIntent.checkoutUrl ? (
-                        <div className="mt-3 space-y-2.5">
-                          <div className="tabular-mono break-all rounded border border-line bg-surface px-3 py-2 text-[11px] text-ink">
-                            {selectedIntent.checkoutUrl}
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            <button
-                              type="button"
-                              onClick={() => void copyCheckoutUrl(selectedIntent.checkoutUrl!)}
-                              className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2"
-                            >
-                              {copiedLink ? <Check size={13} /> : <Copy size={13} />}
-                              <span>Copy link</span>
-                            </button>
-                            <a
-                              href={selectedIntent.checkoutUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1.5 rounded-md border border-accent-line bg-accent-soft px-3 py-1.5 text-xs font-semibold text-accent hover:opacity-90"
-                            >
-                              <span>Open checkout page</span>
-                              <ExternalLink size={13} />
-                            </a>
-                          </div>
-                        </div>
-                      ) : (
-                        <p className="mt-2 text-xs text-muted">
-                          {canIssueLink
-                            ? 'Generate a single-order expiring link to share with your customer.'
-                            : 'Checkout links can only be generated while a request is ready to pay.'}
-                        </p>
-                      )}
-                    </div>
-
-                    {/* Finance / Owner Actions */}
-                    {perms.canManageIntent && (
-                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-                        <button
-                          type="button"
-                          disabled={refreshingIntent}
-                          onClick={() => void handleRefreshIntent()}
-                          className="inline-flex items-center gap-2 rounded-md border border-line-strong bg-surface-2 px-3.5 py-2 text-xs font-medium text-ink hover:bg-surface-3 disabled:opacity-60"
-                        >
-                          <RefreshCw
-                            size={14}
-                            className={refreshingIntent ? 'animate-spin' : ''}
-                          />
-                          <span>Refresh status from SePay</span>
-                        </button>
-
-                        {canCancel && !confirmCancel && (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmCancel(true)}
-                            className="inline-flex items-center gap-1.5 rounded-md border border-danger-line bg-danger-soft px-3.5 py-2 text-xs font-medium text-danger hover:opacity-90"
-                          >
-                            <XCircle size={14} />
-                            <span>Cancel request</span>
-                          </button>
-                        )}
-                      </div>
-                    )}
-
-                    {confirmCancel && (
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-danger-line bg-danger-soft px-4 py-3 text-xs text-danger">
-                        <span>Cancel this unpaid payment request? This cannot be undone.</span>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setConfirmCancel(false)}
-                            className="rounded border border-line bg-surface px-3 py-1.5 text-ink"
-                          >
-                            Keep open
-                          </button>
-                          <button
-                            type="button"
-                            disabled={cancellingIntent}
-                            onClick={() => void handleCancelIntent()}
-                            className="inline-flex items-center gap-1.5 rounded border border-danger bg-surface px-3 py-1.5 font-semibold text-danger disabled:opacity-60"
-                          >
-                            {cancellingIntent && <Loader2 size={12} className="animate-spin" />}
-                            <span>Confirm cancel</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-            </section>
-          )}
-        </MotionItem>
-      </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </MotionPage>
   );
 }

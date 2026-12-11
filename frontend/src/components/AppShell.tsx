@@ -244,7 +244,6 @@ export function AppShell() {
           </button>
 
           <div className="flex items-center gap-1">
-            {!sidebarCollapsed && <ThemeToggleButton bare />}
             <motion.button
               type="button"
               whileTap={{ scale: 0.92 }}

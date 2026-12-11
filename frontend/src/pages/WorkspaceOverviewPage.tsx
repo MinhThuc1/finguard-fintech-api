@@ -12,10 +12,12 @@ import {
   Radio,
   ShieldCheck,
   Users,
+  X,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { MotionItem, MotionPage } from '../components/MotionPrimitives';
+import { FG_EASE, FG_SPRING, MotionItem, MotionPage } from '../components/MotionPrimitives';
 import {
   fetchProviderCapabilities,
   v1CreateWorkspace,
@@ -43,6 +45,7 @@ export function WorkspaceOverviewPage() {
   const [showCreateForm, setShowCreateForm] = useState(
     searchParams.get('newWorkspace') === '1',
   );
+  const [workspacesModalOpen, setWorkspacesModalOpen] = useState(false);
   const [wsName, setWsName] = useState('');
   const [wsSlug, setWsSlug] = useState('');
   const [wsTimezone, setWsTimezone] = useState('Asia/Ho_Chi_Minh');
@@ -61,6 +64,15 @@ export function WorkspaceOverviewPage() {
       setShowCreateForm(true);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    if (!workspacesModalOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setWorkspacesModalOpen(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [workspacesModalOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -278,15 +290,32 @@ export function WorkspaceOverviewPage() {
           </p>
         </div>
 
-        {activeMembership && !showCreateForm && (
-          <button
-            type="button"
-            onClick={() => setShowCreateForm(true)}
-            className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:bg-surface-2"
-          >
-            <Plus size={15} className="text-accent" />
-            <span>New workspace</span>
-          </button>
+        {activeMembership && (
+          <div className="flex items-center gap-3">
+            <motion.button
+              type="button"
+              whileHover={{ y: -1 }}
+              whileTap={{ scale: 0.92 }}
+              transition={FG_SPRING}
+              onClick={() => setWorkspacesModalOpen(true)}
+              aria-label="All your workspaces"
+              title="All your workspaces"
+              className="inline-flex h-9 w-9 items-center justify-center text-muted transition-colors hover:text-ink"
+            >
+              <Building2 size={19} />
+            </motion.button>
+
+            {!showCreateForm && (
+              <button
+                type="button"
+                onClick={() => setShowCreateForm(true)}
+                className="inline-flex items-center gap-2 rounded-md border border-line bg-surface px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-line-strong hover:bg-surface-2"
+              >
+                <Plus size={15} className="text-accent" />
+                <span>New workspace</span>
+              </button>
+            )}
+          </div>
         )}
       </MotionItem>
 
@@ -531,49 +560,94 @@ export function WorkspaceOverviewPage() {
         </>
       )}
 
-      {/* Workspace List (when user belongs to multiple workspaces) */}
-      {activeMemberships.length > 1 && (
-        <MotionItem>
-          <section className="rounded-lg border border-line bg-surface p-5">
-            <div className="mb-3 flex items-center gap-2 text-xs font-medium tracking-[0.08em] text-muted-subtle uppercase">
-              <Building2 size={14} className="text-accent" />
-              <span>All your workspaces</span>
-            </div>
-            <div className="divide-y divide-line">
-              {activeMemberships.map((m) => {
-                const isCurrent = m.workspaceId === activeMembership?.workspaceId;
-                return (
-                  <div
-                    key={m.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
+      {/* All Your Workspaces Modal */}
+      <AnimatePresence>
+        {workspacesModalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.16, ease: FG_EASE }}
+            onClick={() => setWorkspacesModalOpen(false)}
+            className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-xs"
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="all-workspaces-modal-title"
+              initial={{ opacity: 0, y: 12, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 8, scale: 0.98 }}
+              transition={{ duration: 0.18, ease: FG_EASE }}
+              onClick={(e) => e.stopPropagation()}
+              className="max-h-[85svh] w-full max-w-md overflow-y-auto rounded-lg border border-line-strong bg-surface p-6"
+              style={{ boxShadow: 'var(--float-shadow)' }}
+            >
+              <div className="flex items-center justify-between gap-3 border-b border-line pb-4">
+                <div className="flex items-center gap-2.5">
+                  <Building2 size={17} className="shrink-0 text-accent" />
+                  <h2
+                    id="all-workspaces-modal-title"
+                    className="text-base font-semibold tracking-tight text-ink"
                   >
-                    <div>
-                      <div className="text-sm font-semibold text-ink">{m.workspace.name}</div>
-                      <div className="text-xs text-muted">
-                        {m.roles.map(getRoleLabel).join(' · ')}
-                      </div>
-                    </div>
-                    {isCurrent ? (
-                      <span className="text-xs font-semibold text-accent">Active</span>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveWorkspaceId(m.workspaceId);
-                          showToast(`Switched to ${m.workspace.name}`);
-                        }}
-                        className="rounded-md border border-line bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-line-strong"
+                    All your workspaces
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWorkspacesModalOpen(false)}
+                  aria-label="Close workspaces dialog"
+                  className="text-muted transition-colors hover:text-ink"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {activeMemberships.length === 0 ? (
+                <p className="mt-4 text-xs text-muted">
+                  You have not joined any active workspaces yet.
+                </p>
+              ) : (
+                <div className="mt-3 divide-y divide-line">
+                  {activeMemberships.map((m) => {
+                    const isCurrent = m.workspaceId === activeMembership?.workspaceId;
+                    return (
+                      <div
+                        key={m.id}
+                        className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
                       >
-                        Switch
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        </MotionItem>
-      )}
+                        <div className="min-w-0">
+                          <div className="truncate text-sm font-semibold text-ink">
+                            {m.workspace.name}
+                          </div>
+                          <div className="mt-0.5 text-xs text-muted">
+                            {m.roles.map(getRoleLabel).join(' · ')}
+                          </div>
+                        </div>
+                        {isCurrent ? (
+                          <span className="text-xs font-semibold text-accent">Active</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveWorkspaceId(m.workspaceId);
+                              setWorkspacesModalOpen(false);
+                              showToast(`Switched to ${m.workspace.name}`);
+                            }}
+                            className="rounded-md border border-line bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-line-strong"
+                          >
+                            Switch
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </MotionPage>
   );
 }

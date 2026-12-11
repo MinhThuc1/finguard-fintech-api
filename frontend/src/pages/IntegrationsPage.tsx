@@ -1,22 +1,19 @@
 import {
   AlertCircle,
-  Ban,
-  CheckCircle2,
-  Clock3,
+  ChevronDown,
   CreditCard,
   FileText,
-  FlaskConical,
   KeyRound,
   Landmark,
   Link2,
   Loader2,
-  Radio,
   RefreshCw,
   ShieldCheck,
   Volume2,
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { MotionItem, MotionPage } from '../components/MotionPrimitives';
+import { FG_EASE, MotionItem, MotionPage } from '../components/MotionPrimitives';
 import {
   fetchProviderCapabilities,
   fetchProviderConnections,
@@ -74,6 +71,7 @@ export function IntegrationsPage() {
   const [loading, setLoading] = useState(true);
   const [probing, setProbing] = useState(false);
   const [error, setError] = useState('');
+  const [expandedFamilies, setExpandedFamilies] = useState<Record<string, boolean>>({});
 
   const activeMembership =
     user?.memberships.find((m) => m.status === 'ACTIVE' && m.workspaceId === activeWorkspaceId) ??
@@ -91,9 +89,7 @@ export function IntegrationsPage() {
       setConnections(conns);
       setCapabilities(caps);
     } catch (err) {
-      setError(
-        toFriendlyErrorMessage(err, 'Could not load SePay setup status right now.'),
-      );
+      setError(toFriendlyErrorMessage(err, 'Could not load SePay setup status right now.'));
     } finally {
       setLoading(false);
     }
@@ -124,6 +120,13 @@ export function IntegrationsPage() {
     }
   };
 
+  const toggleCard = (family: ProviderFamily) => {
+    setExpandedFamilies((prev) => ({
+      ...prev,
+      [family]: !prev[family],
+    }));
+  };
+
   const serviceCards = useMemo(
     () => buildProviderServiceCards(connections, capabilities, environmentMode),
     [connections, capabilities, environmentMode],
@@ -147,95 +150,120 @@ export function IntegrationsPage() {
   const blockedCount = allCapabilities.filter((c) => c.availability === 'BLOCKED').length;
   const hasServerReceipts = connections.length > 0 || capabilities.length > 0;
 
-  const renderServiceCard = (card: ProviderServiceCardModel) => {
+  const renderCollapsibleCard = (card: ProviderServiceCardModel) => {
     const connBadge = getCardBadge(card.connectionStatus);
+    const isExpanded = Boolean(expandedFamilies[card.family]);
 
     return (
       <section
         key={card.family}
-        className={`flex flex-col rounded-lg border border-line bg-surface ${
+        className={`rounded-lg border border-line bg-surface ${
           card.isOptionalAddon ? 'opacity-90' : ''
         }`}
       >
-        {/* Card Header */}
-        <div className="border-b border-line px-5 py-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={() => toggleCard(card.family)}
+          aria-expanded={isExpanded}
+          className="flex w-full items-start justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-[var(--rail-hover)]"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2.5">
               {renderFamilyIcon(card.family)}
               <h2 className="text-sm font-semibold tracking-tight text-ink">{card.title}</h2>
-            </div>
-
-            <span
-              className={`shrink-0 rounded border px-2 py-0.5 text-[11px] font-medium ${
-                connBadge.tone === 'success'
-                  ? 'border-success-line bg-success-soft text-success'
-                  : connBadge.tone === 'warning'
-                    ? 'border-warning-line bg-warning-soft text-warning'
-                    : connBadge.tone === 'danger'
-                      ? 'border-danger-line bg-danger-soft text-danger'
-                      : 'border-line bg-surface-2 text-muted'
-              }`}
-            >
-              {connBadge.label}
-            </span>
-          </div>
-
-          <p className="mt-1.5 text-xs leading-relaxed text-muted">{card.summary}</p>
-
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-subtle">
-            <span>{card.credentialLabel}</span>
-            <span className="tabular-mono">
-              {card.lastVerifiedAt
-                ? `Checked ${formatDateTime(card.lastVerifiedAt)}`
-                : 'Not checked yet'}
-            </span>
-          </div>
-        </div>
-
-        {/* Capability Rows (read-only status + plain reason; zero buttons for blocked items) */}
-        <div className="divide-y divide-line">
-          {card.capabilities.map((cap) => {
-            const statusBadge = getCapabilityStatusPresentation(cap.availability);
-            return (
-              <div
-                key={cap.capability}
-                className="flex flex-col gap-1.5 px-5 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+              <span
+                className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
+                  connBadge.tone === 'success'
+                    ? 'border-success-line bg-success-soft text-success'
+                    : connBadge.tone === 'warning'
+                      ? 'border-warning-line bg-warning-soft text-warning'
+                      : connBadge.tone === 'danger'
+                        ? 'border-danger-line bg-danger-soft text-danger'
+                        : 'border-line bg-surface-2 text-muted'
+                }`}
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-xs font-semibold text-ink">{cap.label}</span>
-                    {cap.bankCode && (
-                      <span className="tabular-mono rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[10px] text-muted">
-                        {cap.bankCode}
-                        {cap.accountRef ? ` · ${cap.accountRef}` : ''}
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-muted">{cap.reason}</p>
-                </div>
+                {connBadge.label}
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs leading-relaxed text-muted">{card.summary}</p>
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-subtle">
+              <span>{card.credentialLabel}</span>
+              <span className="tabular-mono">
+                {card.capabilities.length}{' '}
+                {card.capabilities.length === 1 ? 'capability' : 'capabilities'}
+              </span>
+              <span className="tabular-mono">
+                {card.lastVerifiedAt
+                  ? `Checked ${formatDateTime(card.lastVerifiedAt)}`
+                  : 'Not checked yet'}
+              </span>
+            </div>
+          </div>
 
-                <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
-                  <span
-                    className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
-                      statusBadge.tone === 'success'
-                        ? 'border-success-line bg-success-soft text-success'
-                        : statusBadge.tone === 'warning'
-                          ? 'border-warning-line bg-warning-soft text-warning'
-                          : 'border-line bg-surface-2 text-muted'
-                    }`}
-                  >
-                    {statusBadge.label}
-                  </span>
-                  {cap.verifiedAt && (
-                    <span className="tabular-mono text-[10px] text-muted-subtle">
-                      {formatDateTime(cap.verifiedAt)}
-                    </span>
-                  )}
-                </div>
+          <ChevronDown
+            size={18}
+            className={`mt-0.5 shrink-0 text-muted transition-transform duration-200 ${
+              isExpanded ? 'rotate-180 text-ink' : ''
+            }`}
+          />
+        </button>
+
+        <AnimatePresence initial={false}>
+          {isExpanded && (
+            <motion.div
+              key={`${card.family}-body`}
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.2, ease: FG_EASE }}
+              className="overflow-hidden border-t border-line"
+            >
+              <div className="divide-y divide-line">
+                {card.capabilities.map((cap) => {
+                  const statusBadge = getCapabilityStatusPresentation(cap.availability);
+                  return (
+                    <div
+                      key={cap.capability}
+                      className="flex flex-col gap-1.5 px-5 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-semibold text-ink">{cap.label}</span>
+                          {cap.bankCode && (
+                            <span className="tabular-mono rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[10px] text-muted">
+                              {cap.bankCode}
+                              {cap.accountRef ? ` · ${cap.accountRef}` : ''}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-xs leading-relaxed text-muted">{cap.reason}</p>
+                      </div>
+
+                      <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
+                        <span
+                          className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
+                            statusBadge.tone === 'success'
+                              ? 'border-success-line bg-success-soft text-success'
+                              : statusBadge.tone === 'warning'
+                                ? 'border-warning-line bg-warning-soft text-warning'
+                                : 'border-line bg-surface-2 text-muted'
+                          }`}
+                        >
+                          {statusBadge.label}
+                        </span>
+                        {cap.verifiedAt && (
+                          <span className="tabular-mono text-[10px] text-muted-subtle">
+                            {formatDateTime(cap.verifiedAt)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })}
-        </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
     );
   };
@@ -305,51 +333,21 @@ export function IntegrationsPage() {
         </MotionItem>
       )}
 
-      {/* Asymmetric Readiness Overview Strip */}
-      <MotionItem className="grid grid-cols-1 gap-4 md:grid-cols-12">
-        <div className="flex items-center justify-between rounded-lg border border-line bg-surface p-5 md:col-span-5">
-          <div>
-            <div className="text-xs text-muted">Active mode</div>
-            <div className="mt-1 flex items-center gap-2 text-base font-semibold text-ink">
-              {environmentMode === 'LIVE' ? (
-                <Radio size={17} className="text-danger" />
-              ) : (
-                <FlaskConical size={17} className="text-warning" />
-              )}
-              <span>{environmentMode === 'LIVE' ? 'Live Environment' : 'Sandbox Environment'}</span>
-            </div>
-          </div>
-          <span className="tabular-mono text-xs text-muted">6 service families</span>
+      {/* Inline Status Counters (no icons, number inline with text) */}
+      <MotionItem className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="flex items-baseline justify-between gap-3 rounded-lg border border-line bg-surface px-5 py-4">
+          <span className="text-xs font-medium text-muted">Enabled</span>
+          <span className="tabular-mono text-2xl font-semibold text-success">{enabledCount}</span>
         </div>
-
-        <div className="grid grid-cols-3 gap-3 md:col-span-7">
-          <div className="rounded-lg border border-line bg-surface p-4">
-            <div className="flex items-center gap-1.5 text-xs text-muted">
-              <CheckCircle2 size={14} className="text-success" />
-              <span>Enabled</span>
-            </div>
-            <div className="tabular-mono mt-1.5 text-2xl font-semibold text-success">
-              {enabledCount}
-            </div>
-          </div>
-          <div className="rounded-lg border border-line bg-surface p-4">
-            <div className="flex items-center gap-1.5 text-xs text-muted">
-              <Clock3 size={14} className="text-warning" />
-              <span>Needs check</span>
-            </div>
-            <div className="tabular-mono mt-1.5 text-2xl font-semibold text-warning">
-              {unverifiedCount}
-            </div>
-          </div>
-          <div className="rounded-lg border border-line bg-surface p-4">
-            <div className="flex items-center gap-1.5 text-xs text-muted">
-              <Ban size={14} className="text-muted" />
-              <span>Unavailable</span>
-            </div>
-            <div className="tabular-mono mt-1.5 text-2xl font-semibold text-muted">
-              {blockedCount}
-            </div>
-          </div>
+        <div className="flex items-baseline justify-between gap-3 rounded-lg border border-line bg-surface px-5 py-4">
+          <span className="text-xs font-medium text-muted">Needs check</span>
+          <span className="tabular-mono text-2xl font-semibold text-warning">
+            {unverifiedCount}
+          </span>
+        </div>
+        <div className="flex items-baseline justify-between gap-3 rounded-lg border border-line bg-surface px-5 py-4">
+          <span className="text-xs font-medium text-muted">Unavailable</span>
+          <span className="tabular-mono text-2xl font-semibold text-muted">{blockedCount}</span>
         </div>
       </MotionItem>
 
@@ -372,19 +370,15 @@ export function IntegrationsPage() {
         </MotionItem>
       ) : (
         <>
-          {/* Core 4 SePay Service Families */}
-          <MotionItem className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            {coreCards.map(renderServiceCard)}
-          </MotionItem>
+          {/* Core 4 SePay Service Families — 1 collapsible card per row */}
+          <MotionItem className="space-y-3">{coreCards.map(renderCollapsibleCard)}</MotionItem>
 
-          {/* Optional / Currently Blocked Add-On Families (OAuth2 & Speaker) */}
+          {/* Optional / Access-Gated Add-On Families — 1 collapsible card per row */}
           <MotionItem className="space-y-3">
             <div className="text-xs font-medium tracking-[0.08em] text-muted-subtle uppercase">
               Optional &amp; Access-Gated Add-Ons
             </div>
-            <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-              {optionalCards.map(renderServiceCard)}
-            </div>
+            <div className="space-y-3">{optionalCards.map(renderCollapsibleCard)}</div>
           </MotionItem>
         </>
       )}

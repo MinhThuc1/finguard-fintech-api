@@ -107,131 +107,130 @@ export function AccountPage() {
         </motion.button>
       </MotionItem>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Identity & Workspace Memberships (7 cols) */}
-        <MotionItem className="space-y-5 lg:col-span-7">
-          <section className="rounded-lg border border-line bg-surface p-6">
-            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-              <User size={16} className="text-accent" />
-              <span>Personal details</span>
+      {/* Single-column stacked frames: one frame per row */}
+      <MotionItem className="space-y-5">
+        <section className="rounded-lg border border-line bg-surface p-6">
+          <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <User size={16} className="text-accent" />
+            <span>Personal details</span>
+          </div>
+          <dl className="mt-4 space-y-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+              <dt className="text-muted">Full name</dt>
+              <dd className="font-semibold text-ink">{user.fullName}</dd>
             </div>
-            <dl className="mt-4 space-y-3 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-                <dt className="text-muted">Full name</dt>
-                <dd className="font-semibold text-ink">{user.fullName}</dd>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-                <dt className="text-muted">Email address</dt>
-                <dd className="font-medium text-ink">{user.email}</dd>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-                <dt className="text-muted">Email status</dt>
-                <dd className="inline-flex items-center gap-1.5 font-medium text-success">
-                  <CheckCircle2 size={14} />
-                  <span>
-                    {user.emailVerifiedAt
-                      ? `Verified · ${formatDateTime(user.emailVerifiedAt)}`
-                      : 'Active'}
-                  </span>
-                </dd>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <dt className="text-muted">Account type</dt>
-                <dd className="font-medium text-ink">
-                  {user.role === 'ADMIN' ? 'Platform Administrator' : 'Standard Member'}
-                </dd>
-              </div>
-            </dl>
-          </section>
-
-          <section className="rounded-lg border border-line bg-surface p-6">
-            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-              <ShieldCheck size={16} className="text-accent" />
-              <span>Workspace memberships</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+              <dt className="text-muted">Email address</dt>
+              <dd className="font-medium text-ink">{user.email}</dd>
             </div>
-
-            {user.memberships.length === 0 ? (
-              <p className="mt-3 text-xs text-muted">
-                You are not a member of any workspace yet.
-              </p>
-            ) : (
-              <div className="mt-4 divide-y divide-line">
-                {user.memberships.map((m) => (
-                  <div
-                    key={m.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-                  >
-                    <div>
-                      <div className="text-sm font-semibold text-ink">{m.workspace.name}</div>
-                      <div className="mt-0.5 text-xs text-muted">
-                        {m.roles.map(getRoleLabel).join(' · ')}
-                      </div>
-                    </div>
-                    <span
-                      className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
-                        m.status === 'ACTIVE'
-                          ? 'border-success-line bg-success-soft text-success'
-                          : 'border-warning-line bg-warning-soft text-warning'
-                      }`}
-                    >
-                      {m.status === 'ACTIVE' ? 'Active' : 'Pending invite'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </MotionItem>
-
-        {/* Right: Active Workspace Snapshot & Session Control (5 cols) */}
-        <MotionItem className="space-y-5 lg:col-span-5">
-          <section className="rounded-lg border border-line bg-surface p-6">
-            <div className="flex items-center gap-2 text-sm font-semibold text-ink">
-              <Building2 size={16} className="text-accent" />
-              <span>Current context</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+              <dt className="text-muted">Email status</dt>
+              <dd className="inline-flex items-center gap-1.5 font-medium text-success">
+                <CheckCircle2 size={14} />
+                <span>
+                  {user.emailVerifiedAt
+                    ? `Verified · ${formatDateTime(user.emailVerifiedAt)}`
+                    : 'Active'}
+                </span>
+              </dd>
             </div>
-            <dl className="mt-4 space-y-3 text-sm">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
-                <dt className="text-muted">Active workspace</dt>
-                <dd className="font-semibold text-ink">
-                  {activeMembership ? activeMembership.workspace.name : 'None selected'}
-                </dd>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <dt className="text-muted">Mode</dt>
-                <dd
-                  className={`inline-flex items-center gap-1.5 font-medium ${
-                    environmentMode === 'LIVE' ? 'text-danger' : 'text-warning'
-                  }`}
-                >
-                  {environmentMode === 'LIVE' ? (
-                    <Radio size={14} />
-                  ) : (
-                    <FlaskConical size={14} />
-                  )}
-                  <span>{environmentMode === 'LIVE' ? 'Live' : 'Sandbox'}</span>
-                </dd>
-              </div>
-            </dl>
-          </section>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <dt className="text-muted">Account type</dt>
+              <dd className="font-medium text-ink">
+                {user.role === 'ADMIN' ? 'Platform Administrator' : 'Standard Member'}
+              </dd>
+            </div>
+          </dl>
+        </section>
 
-          <section className="rounded-lg border border-line bg-surface p-6">
-            <div className="text-sm font-semibold text-ink">Active session</div>
-            <p className="mt-1 text-xs leading-relaxed text-muted">
-              Signing out ends your active session on this browser immediately.
+        <section className="rounded-lg border border-line bg-surface p-6">
+          <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <ShieldCheck size={16} className="text-accent" />
+            <span>Workspace memberships</span>
+          </div>
+
+          {user.memberships.length === 0 ? (
+            <p className="mt-3 text-xs text-muted">
+              You are not a member of any workspace yet.
             </p>
+          ) : (
+            <div className="mt-4 divide-y divide-line">
+              {user.memberships.map((m) => (
+                <div
+                  key={m.id}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                >
+                  <div>
+                    <div className="text-sm font-semibold text-ink">{m.workspace.name}</div>
+                    <div className="mt-0.5 text-xs text-muted">
+                      {m.roles.map(getRoleLabel).join(' · ')}
+                    </div>
+                  </div>
+                  <span
+                    className={`rounded border px-2 py-0.5 text-[11px] font-medium ${
+                      m.status === 'ACTIVE'
+                        ? 'border-success-line bg-success-soft text-success'
+                        : 'border-warning-line bg-warning-soft text-warning'
+                    }`}
+                  >
+                    {m.status === 'ACTIVE' ? 'Active' : 'Pending invite'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="rounded-lg border border-line bg-surface p-6">
+          <div className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <Building2 size={16} className="text-accent" />
+            <span>Current context</span>
+          </div>
+          <dl className="mt-4 space-y-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+              <dt className="text-muted">Active workspace</dt>
+              <dd className="font-semibold text-ink">
+                {activeMembership ? activeMembership.workspace.name : 'None selected'}
+              </dd>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <dt className="text-muted">Mode</dt>
+              <dd
+                className={`inline-flex items-center gap-1.5 font-medium ${
+                  environmentMode === 'LIVE' ? 'text-danger' : 'text-warning'
+                }`}
+              >
+                {environmentMode === 'LIVE' ? (
+                  <Radio size={14} />
+                ) : (
+                  <FlaskConical size={14} />
+                )}
+                <span>{environmentMode === 'LIVE' ? 'Live' : 'Sandbox'}</span>
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section className="rounded-lg border border-line bg-surface p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="text-sm font-semibold text-ink">Active session</div>
+              <p className="mt-1 text-xs leading-relaxed text-muted">
+                Signing out ends your active session on this browser immediately.
+              </p>
+            </div>
             <button
               type="button"
               disabled={signingOut}
               onClick={() => setConfirmSignOutOpen(true)}
-              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-md border border-danger-line bg-danger-soft px-4 py-2.5 text-xs font-semibold text-danger transition-opacity hover:opacity-90 disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-2 rounded-md border border-danger-line bg-danger-soft px-4 py-2.5 text-xs font-semibold text-danger transition-opacity hover:opacity-90 disabled:opacity-60"
             >
               {signingOut ? <Loader2 size={14} className="animate-spin" /> : <LogOut size={14} />}
               <span>Sign out</span>
             </button>
-          </section>
-        </MotionItem>
-      </div>
+          </div>
+        </section>
+      </MotionItem>
 
       {/* Settings Hub Modal */}
       <SettingsModal
