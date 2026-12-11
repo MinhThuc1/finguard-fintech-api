@@ -56,17 +56,12 @@ export function SettingsModal({
             <div className="flex items-start justify-between gap-3 border-b border-line pb-4">
               <div className="flex items-center gap-2.5">
                 <Settings size={17} className="shrink-0 text-accent" />
-                <div>
-                  <h2
-                    id="settings-modal-title"
-                    className="text-base font-semibold tracking-tight text-ink"
-                  >
-                    Settings
-                  </h2>
-                  <p className="mt-0.5 text-xs text-muted">
-                    Manage appearance and account security.
-                  </p>
-                </div>
+                <h2
+                  id="settings-modal-title"
+                  className="text-base font-semibold tracking-tight text-ink"
+                >
+                  Settings
+                </h2>
               </div>
               <button
                 type="button"

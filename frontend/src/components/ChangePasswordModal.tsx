@@ -176,11 +176,6 @@ export function ChangePasswordModal({
               </button>
             </div>
 
-            <p className="mt-2 text-xs leading-relaxed text-muted">
-              Enter your current password, then choose a strong new password and repeat it to
-              confirm.
-            </p>
-
             {error && (
               <div
                 role="alert"
@@ -191,7 +186,7 @@ export function ChangePasswordModal({
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4" noValidate>
+            <form onSubmit={handleSubmit} className="mt-5 space-y-4" noValidate>
               {/* Current Password */}
               <div>
                 <label

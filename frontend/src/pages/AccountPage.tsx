@@ -95,14 +95,15 @@ export function AccountPage() {
 
         <motion.button
           type="button"
-          whileHover={{ y: -1 }}
-          whileTap={{ scale: 0.98 }}
+          whileHover={{ rotate: 30 }}
+          whileTap={{ scale: 0.92 }}
           transition={FG_SPRING}
           onClick={() => setSettingsOpen(true)}
-          className="inline-flex min-h-10 items-center gap-2 rounded-md border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink transition-colors hover:bg-surface-2"
+          aria-label="Settings"
+          title="Settings"
+          className="inline-flex h-10 w-10 items-center justify-center text-muted transition-colors hover:text-ink"
         >
-          <Settings size={15} className="text-accent" />
-          <span>Settings</span>
+          <Settings size={20} />
         </motion.button>
       </MotionItem>
 
